@@ -25,6 +25,29 @@ export const CONNECT_ERROR_COPY = Object.freeze({
 });
 
 /**
+ * The installation's own listing for `fullName`, or null when it holds no such
+ * repository.
+ *
+ * A submitted repository name is never authority on its own: an installation id
+ * plus the app's private key mints a token that can read that installation's
+ * private code, so the listing is what decides which repository a caller may
+ * reach. Throws when the listing itself cannot be fetched, so a caller can tell
+ * "not allowed" apart from "could not check".
+ *
+ * @param {number|null} installationId
+ * @param {unknown} fullName
+ * @returns {Promise<object|null>}
+ */
+export async function findAuthorizedRepository(installationId, fullName) {
+  if (!installationId || typeof fullName !== 'string' || fullName === '') {
+    return null;
+  }
+
+  const repos = await listInstallationRepos(installationId);
+  return repos.find((candidate) => candidate.fullName === fullName) ?? null;
+}
+
+/**
  * @param {{
  *   project: object,
  *   installationId: number|null,
@@ -48,16 +71,14 @@ export async function connectGithubRepository({ project, installationId, selecti
     return { success: false, error: CONNECT_ERROR_COPY.NOT_AUTHORIZED };
   }
 
-  let repos;
+  // Never trust the submitted repository details — only the installation's own
+  // listing decides what this account may connect.
+  let authorized;
   try {
-    repos = await listInstallationRepos(installationId);
+    authorized = await findAuthorizedRepository(installationId, fullName);
   } catch {
     return { success: false, error: CONNECT_ERROR_COPY.LIST_FAILED };
   }
-
-  // Never trust the submitted repository details — only the installation's own
-  // listing decides what this account may connect.
-  const authorized = repos.find((candidate) => candidate.fullName === fullName);
   if (!authorized) {
     return { success: false, error: CONNECT_ERROR_COPY.NOT_AUTHORIZED };
   }

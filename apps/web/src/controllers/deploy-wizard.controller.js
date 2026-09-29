@@ -27,7 +27,7 @@ import { logger, writeAuditEvent } from '@hellodeploy/observability';
 import { asyncHandler } from '../utils/async-handler.js';
 import { env } from '../config/env.js';
 import { createProject } from '../services/project.service.js';
-import { listInstallationRepos, getInstallationUrl } from '../services/github.service.js';
+import { listInstallationRepos } from '../services/github.service.js';
 import { connectGithubRepository } from '../services/repository-connect.service.js';
 import { runProjectDetection } from '../services/detection.service.js';
 import { checkAddressAvailability } from '../services/website-address.service.js';
@@ -110,7 +110,6 @@ export const getDeployRepository = asyncHandler(async (req, res) => {
     repos: repos.sort((a, b) => a.fullName.localeCompare(b.fullName)),
     githubConfigured,
     isGithubConnected: Boolean(installationId),
-    installUrl: githubConfigured ? getInstallationUrl() : null,
     loadError,
   });
 });

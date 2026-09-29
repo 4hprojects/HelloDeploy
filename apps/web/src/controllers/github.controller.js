@@ -1,12 +1,15 @@
+import { timingSafeEqual } from 'node:crypto';
+
 import { asyncHandler } from '../utils/async-handler.js';
 import { User, Project, Repository } from '@hellodeploy/database';
+import { generateRawToken } from '@hellodeploy/security';
 import {
   AuditOutcome,
   DeploymentMode,
   RepositorySourceError,
   RepositorySourceType,
 } from '@hellodeploy/contracts';
-import { writeAuditEvent } from '@hellodeploy/observability';
+import { logger, writeAuditEvent } from '@hellodeploy/observability';
 import { env } from '../config/env.js';
 import {
   getInstallationUrl,
@@ -16,7 +19,10 @@ import {
   listPublicGithubBranches,
   getPublicGithubLatestCommit,
 } from '../services/github.service.js';
-import { connectGithubRepository } from '../services/repository-connect.service.js';
+import {
+  connectGithubRepository,
+  findAuthorizedRepository,
+} from '../services/repository-connect.service.js';
 import { DETECTION_RESET } from '../services/detection.service.js';
 
 // ─── GitHub App installation flow ─────────────────────────────────────────────
@@ -25,6 +31,10 @@ import { DETECTION_RESET } from '../services/detection.service.js';
  * Redirect the user to GitHub to install (or reinstall) the GitHub App.
  * Stores the project slug in session so we can return here after callback.
  * GET /github/connect?project=:slug
+ *
+ * The only place the installation flow starts. The callback will not accept an
+ * installation without the nonce issued here, so a link that goes straight to
+ * GitHub cannot complete — the guided setup links here too, without a project.
  */
 export function getGithubConnect(req, res) {
   if (!env.isGithubConfigured()) {
@@ -33,21 +43,37 @@ export function getGithubConnect(req, res) {
     return res.redirect(slug ? `/projects/${slug}/repository` : '/dashboard');
   }
 
-  const projectSlug = req.query.project;
-  if (!projectSlug) {
-    return res.redirect('/dashboard');
-  }
+  // Absent during guided setup, which has no project yet; the callback then
+  // returns to the dashboard.
+  const projectSlug = typeof req.query.project === 'string' ? req.query.project : undefined;
 
-  // Store state in session to verify on callback
-  req.session.githubConnectState = {
-    projectSlug,
-    nonce: Math.random().toString(36).slice(2),
-  };
+  // Store state in session to verify on callback. Math.random() is not a
+  // suitable source here — the nonce is what proves the callback belongs to
+  // this flow, so it has to be unguessable.
+  const nonce = generateRawToken(16);
+  req.session.githubConnectState = { projectSlug, nonce };
 
-  const installUrl = getInstallationUrl();
+  const installUrl = getInstallationUrl(nonce);
   req.session.save(() => {
     res.redirect(installUrl);
   });
+}
+
+/**
+ * Whether GitHub's callback carries the single-use nonce this session sent it.
+ *
+ * The callback is a plain GET, so `installation_id` is only a claim: nothing in
+ * the request proves the caller has any relationship to that installation.
+ * Matching the nonce is what ties the id to a flow this user actually started.
+ */
+function hasValidConnectState(sessionState, submittedState) {
+  const nonce = sessionState?.nonce;
+  if (typeof nonce !== 'string' || typeof submittedState !== 'string') {
+    return false;
+  }
+  const expected = Buffer.from(nonce);
+  const received = Buffer.from(submittedState);
+  return expected.length === received.length && timingSafeEqual(expected, received);
 }
 
 /**
@@ -56,11 +82,19 @@ export function getGithubConnect(req, res) {
  * GET /github/callback
  */
 export const getGithubCallback = asyncHandler(async (req, res) => {
-  const { installation_id, setup_action } = req.query;
+  const { installation_id, setup_action, state } = req.query;
   const sessionState = req.session.githubConnectState;
 
-  // Clean up session state
+  // Clean up session state — the nonce is single-use either way.
   delete req.session.githubConnectState;
+
+  if (!hasValidConnectState(sessionState, state)) {
+    req.flash(
+      'error',
+      'That GitHub installation link could not be verified. Start from Connect GitHub and try again.',
+    );
+    return req.session.save(() => res.redirect('/dashboard'));
+  }
 
   if (setup_action === 'request') {
     // User requested installation from an org — awaiting admin approval
@@ -79,6 +113,29 @@ export const getGithubCallback = asyncHandler(async (req, res) => {
   const installationId = parseInt(installation_id, 10);
   if (isNaN(installationId)) {
     req.flash('error', 'Invalid installation ID from GitHub.');
+    return req.session.save(() => res.redirect('/dashboard'));
+  }
+
+  // An installation is authority over its repositories' source: HelloDeploy
+  // mints installation tokens from it and clones private code with them. Let two
+  // accounts hold the same id and whoever claims it second reads the first
+  // account's private repositories, so a claim is exclusive.
+  const claimedByOther = await User.findOne({
+    githubInstallationId: installationId,
+    _id: { $ne: req.session.user.id },
+  })
+    .select('_id')
+    .lean();
+
+  if (claimedByOther) {
+    logger.warn('Rejected GitHub installation already claimed by another account', {
+      installationId,
+      correlationId: req.correlationId,
+    });
+    req.flash(
+      'error',
+      'That GitHub installation is already connected to a different HelloDeploy account.',
+    );
     return req.session.save(() => res.redirect('/dashboard'));
   }
 
@@ -375,8 +432,21 @@ export const getBranches = asyncHandler(async (req, res) => {
     return res.status(403).json({ error: 'GitHub not connected' });
   }
 
+  // The submitted name decides nothing on its own — without this check any
+  // signed-in account could read branch listings for any repository the
+  // installation can see, and feed arbitrary path segments to the GitHub API.
+  let authorized;
   try {
-    const branches = await listBranches(user.githubInstallationId, fullName);
+    authorized = await findAuthorizedRepository(user.githubInstallationId, fullName);
+  } catch {
+    return res.status(502).json({ error: 'Could not reach GitHub to confirm access' });
+  }
+  if (!authorized) {
+    return res.status(403).json({ error: 'Repository is not authorized for this installation' });
+  }
+
+  try {
+    const branches = await listBranches(user.githubInstallationId, authorized.fullName);
     res.json({ branches });
   } catch {
     res.status(500).json({ error: 'Could not load branches' });

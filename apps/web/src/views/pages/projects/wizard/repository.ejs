@@ -19,7 +19,7 @@
       repositories it can see, and you can change that at any time.
     </p>
     <div class="form-actions mt-6">
-      <a href="<%= installUrl %>" class="button button--primary">Connect GitHub</a>
+      <a href="/github/connect" class="button button--primary">Connect GitHub</a>
       <a href="/projects/new" class="button button--secondary">Back</a>
     </div>
   </div>
@@ -29,7 +29,7 @@
   <% if (loadError) { %>
   <div class="alert alert--error" role="alert">
     <p><%= loadError %></p>
-    <p class="mt-2"><a href="<%= installUrl %>">Review which repositories HelloDeploy can see</a></p>
+    <p class="mt-2"><a href="/github/connect">Review which repositories HelloDeploy can see</a></p>
   </div>
   <% } %>
 
@@ -42,7 +42,7 @@
         one repository, then come back to this page.
       </p>
       <div class="form-actions mt-6">
-        <a href="<%= installUrl %>" class="button button--primary">Choose repositories</a>
+        <a href="/github/connect" class="button button--primary">Choose repositories</a>
       </div>
     </div>
   </div>
