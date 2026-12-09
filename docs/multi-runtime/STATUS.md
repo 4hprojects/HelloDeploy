@@ -1,30 +1,28 @@
 # Multi-Runtime Status
 
-Updated 2026-12-10. The pilot foundation is merged and deployed; the current Java readiness and Maven
-template fixes remain local. Builder control (an on-demand builder administrators start and stop)
-remains live for the administrator-owned Next.js project. A narrow
-Java Maven production pilot is now configured and allowlisted for one super-admin-owned project,
-`builder-pilot-java-maven`. GHCR authentication and the on-demand builder now pass, but deployment #1
-exposed a Maven Wrapper prerequisite defect in the production template; the builder remains stopped
-and no Java release has been deployed. The pilot is intentionally proceeding without an off-device
-backup, so host-level recovery remains limited.
+Updated 2026-12-10. The Java readiness and Maven template fixes shipped in `888dc29`. Builder control
+(an on-demand builder administrators start and stop) remains live for the administrator-owned Next.js
+project and a narrow Java Maven production pilot, `builder-pilot-java-maven`. The Java pilot built,
+pushed, routed, deployed a second release, and rolled back to the first healthy digest. BuildKit is
+stopped when idle. The pilot intentionally proceeded without an off-device backup, so host-level
+recovery remains limited.
 The overview is in [README.md](README.md).
 
-| Gate                   | State                 | Evidence / blocker                                                                                                                                                                                                                                                        |
-| ---------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P0A baseline           | Repository-complete   | Baseline, readiness isolation, threat model, and runbook are recorded here                                                                                                                                                                                                |
-| P0B contracts          | Repository-complete   | Strategy/application-root contracts, snapshots, environment fencing, v1/v2 jobs, digest activation, remote executor, digest-aware retention, nonproduction database registration, and image platform checks implemented                                                   |
-| P0B live migration     | Partial live evidence | The existing host's isolated rootless BuildKit and private GHCR now pass readiness; Java deployment #1 exercised the real path but failed before image creation, so complete migration acceptance remains open                                                            |
-| P1 Next.js code        | Repository-complete   | Detection/confirmation UI, three templates, route policy, flags, tests, docs; 2026-10-17 close-out audit fixed binding, telemetry, and failure warnings                                                                                                                   |
-| Acceptance harness     | Repository-complete   | Tracked fixture matrix, preflight-first coordinator, disruptive opt-ins, redacted evidence schema, and operator runbook implemented                                                                                                                                       |
-| P2 Python code         | Repository-complete   | Flask/FastAPI/Django strategies, detection, images, UI, flags, fixtures, docs; default-off and allowlisted                                                                                                                                                                |
-| P3A PHP code           | Repository-complete   | Plain PHP and Laravel strategies, detection, Apache images, UI, flags, fixtures, docs; default-off and allowlisted.                                                                                                                                                       |
-| P3B Java code          | Narrow pilot blocked  | One Maven project is active and allowlisted; registry and builder readiness pass, but live deployment #1 found that Temurin lacks `unzip`, causing Maven Wrapper to verify a fallback tarball against the pinned ZIP checksum. A local tested template fix awaits release |
-| P4 owner images code   | Merged, pilots off    | Dockerfile and prebuilt-image pilots, policy, scanning, credentials, fixtures, docs; merged with both flags off by owner decision (2026-10-21); the flags stay off until security review and live gates pass                                                              |
-| Builder control        | Live pilot (Phase D)  | On in production since 2026-10-25 for one administrator-owned Next.js project (`builder-pilot-next16`); first build, deploy and rollback passed; 7-day watch ended 2026-11-01, passed (owner, 2026-11-25); owner images stay off; [design](BUILDER_CONTROL_DESIGN.md)     |
-| P5 restricted Compose  | Blocked (entry gate)  | Requires live-proven P4 controls and measured headroom; design in [P5_COMPOSE_ADR.md](P5_COMPOSE_ADR.md)                                                                                                                                                                  |
-| P1–P3B live acceptance | Blocked on release    | Java deployment #1 safely failed before image creation; the local Maven prerequisite fix must ship before build, route, and rollback evidence can continue                                                                                                                |
-| Production rollout     | Narrow pilots only    | Existing Next.js builder pilot remains live; Java is enabled only for project `6b1965f4dd57f4e9cc8e8398`; Python, PHP, Dockerfile, and OCI pilots remain off                                                                                                              |
+| Gate                   | State                 | Evidence / blocker                                                                                                                                                                                                                                                    |
+| ---------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0A baseline           | Repository-complete   | Baseline, readiness isolation, threat model, and runbook are recorded here                                                                                                                                                                                            |
+| P0B contracts          | Repository-complete   | Strategy/application-root contracts, snapshots, environment fencing, v1/v2 jobs, digest activation, remote executor, digest-aware retention, nonproduction database registration, and image platform checks implemented                                               |
+| P0B live migration     | Partial live evidence | The existing host's isolated rootless BuildKit and private GHCR pass readiness; Java Maven build, push, route, second release, and rollback passed, while the broader migration matrix remains open                                                                   |
+| P1 Next.js code        | Repository-complete   | Detection/confirmation UI, three templates, route policy, flags, tests, docs; 2026-10-17 close-out audit fixed binding, telemetry, and failure warnings                                                                                                               |
+| Acceptance harness     | Repository-complete   | Tracked fixture matrix, preflight-first coordinator, disruptive opt-ins, redacted evidence schema, and operator runbook implemented                                                                                                                                   |
+| P2 Python code         | Repository-complete   | Flask/FastAPI/Django strategies, detection, images, UI, flags, fixtures, docs; default-off and allowlisted                                                                                                                                                            |
+| P3A PHP code           | Repository-complete   | Plain PHP and Laravel strategies, detection, Apache images, UI, flags, fixtures, docs; default-off and allowlisted.                                                                                                                                                   |
+| P3B Java code          | Live narrow pilot     | One Maven project is active and allowlisted; `888dc29` fixed the Temurin/Maven Wrapper prerequisite; two releases reached `HEALTHY`, public routing and Actuator return 200, and digest rollback passed                                                               |
+| P4 owner images code   | Merged, pilots off    | Dockerfile and prebuilt-image pilots, policy, scanning, credentials, fixtures, docs; merged with both flags off by owner decision (2026-10-21); the flags stay off until security review and live gates pass                                                          |
+| Builder control        | Live pilot (Phase D)  | On in production since 2026-10-25 for one administrator-owned Next.js project (`builder-pilot-next16`); first build, deploy and rollback passed; 7-day watch ended 2026-11-01, passed (owner, 2026-11-25); owner images stay off; [design](BUILDER_CONTROL_DESIGN.md) |
+| P5 restricted Compose  | Blocked (entry gate)  | Requires live-proven P4 controls and measured headroom; design in [P5_COMPOSE_ADR.md](P5_COMPOSE_ADR.md)                                                                                                                                                              |
+| P1–P3B live acceptance | Partial live evidence | Java Maven build, GHCR push/pull, non-root runtime, quota, public route, second release, and rollback passed on the production pilot; the broader framework and failure matrix remains open                                                                           |
+| Production rollout     | Narrow pilots only    | Existing Next.js builder pilot remains live; Java is enabled only for project `6b1965f4dd57f4e9cc8e8398`; Python, PHP, Dockerfile, and OCI pilots remain off                                                                                                          |
 
 Local automated results belong in `EVIDENCE.md`. No external or supported-host gate is
 considered passed by mocks or unit tests. Six full-branch code reviews and a local
@@ -32,8 +30,8 @@ registry run (2026-10-20, `EVIDENCE.md`) are complete; CI and CodeQL pass on #11
 
 ## Production readiness
 
-#119 and #120 are merged and running in production with every pilot flag off. Enabling a
-pilot is a separate, later step.
+#119 and #120 are merged and running in production. The existing Next.js and narrow Java Maven
+pilots are enabled only for their named administrator-owned projects; other pilot flags remain off.
 
 Merge and release (done unless marked):
 

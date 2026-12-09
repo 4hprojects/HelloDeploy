@@ -2645,4 +2645,11 @@ denied)`: nginx runs as `www-data`, and `/opt/hellodeploy` is `root:hellodeploy-
 - Deployment #1 failed before image creation: Temurin lacks `unzip`, so Maven Wrapper downloaded its
   tar fallback and rejected it against the correctly pinned ZIP checksum. The local Maven template now
   installs `unzip` in the disposable builder stage; 144 focused tests pass. BuildKit was stopped
-  cleanly. The fix still requires the normal commit and production release before retrying.
+  cleanly.
+- `888dc29` passed CI and CodeQL and autodeployed at 02:20 after backup, queue drain, production config
+  validation, restart, and installed-host verification. The public production release check passed.
+- Deployment #2 completed the uncached Maven/Spring Boot build, SBOM generation, GHCR push, Java 21
+  startup, Actuator health, and Cloudflare route. The container runs as uid 10001 with no bind mounts,
+  loopback-only routing, 512 MB memory and 0.25 CPU limits. Deployment #3 produced a second healthy
+  digest; rollback release #4 reused deployment #2's digest and remained publicly healthy. BuildKit
+  was stopped cleanly afterward, and every production service remained active.

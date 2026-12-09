@@ -460,8 +460,7 @@ execution was attempted without those protected inputs.
   runtime set, and build-configuration audit metadata serialized a Mongoose subdocument larger than
   the audit limit. The local patch adds versioned-runtime readiness checks and serializes a plain
   object. Focused tests passed 33/33; the full suite passed 3,266/3,266; lint passed with three existing
-  documentation warnings; the four changed files pass Prettier; configuration validation passed.
-  This patch is not yet committed or installed in `/opt/hellodeploy`.
+  documentation warnings; the changed files pass Prettier; configuration validation passed.
 - The first UI-equivalent registry check returned `denied`. After the owner installed a replacement
   classic GitHub Packages token, the production registry probe passed and the on-demand builder
   reached `READY` with 3.4 GB host RAM available, 2.1 GB swap free, and low pressure.
@@ -473,6 +472,22 @@ execution was attempted without those protected inputs.
   changed the configured ZIP URL to `.tar.gz`, then correctly rejected that tarball against the pinned
   ZIP checksum. The checksum itself matched the Maven Central ZIP. The local generator now installs
   `unzip` only in Maven's disposable build stage; 144 focused Java, fixture, strategy, generator, and
-  versioned-worker tests pass. The fix is not yet committed or installed in `/opt/hellodeploy`.
+  versioned-worker tests pass. The full suite passed 3,266/3,266, and CI, CodeQL, browser,
+  accessibility, visual, Lighthouse, and dependency-audit gates passed on `888dc29`.
 - The builder was stopped cleanly after diagnosis. No image push, deployment activation, route, or
-  rollback is claimed; production services and existing applications remained active.
+  rollback occurred in this first attempt; production services and existing applications remained
+  active.
+- Autodeploy installed `888dc29` at 02:20 Asia/Manila after a local pre-upgrade backup, queue drain,
+  production configuration validation, service restart, and complete installed-host verification.
+  The public production check passed every release, asset, security-header, session, health, and
+  readiness check.
+- Deployment #2 completed the uncached Maven build in 3 min 6 s. Maven reported `BUILD SUCCESS`; the
+  generated JAR contained `BOOT-INF`; BuildKit generated an SBOM and pushed the digest-pinned OCI index
+  to GHCR. The Spring Boot app started on Java 21 as uid 10001, with no bind mounts, loopback-only port
+  mapping, 512 MB memory and 0.25 CPU limits. Peak BuildKit memory was 889 MB during the pilot, and no
+  existing app was disrupted.
+- `https://builder-pilot-java-maven.hellodeploy.online/` returned `java-maven-ok` with HTTP 200, and
+  `/actuator/health` returned `{"status":"UP"}` with HTTP 200 through Cloudflare.
+- Deployment #3 reached `HEALTHY` with a second digest. Rollback release #4 reused deployment #2's
+  stored digest without rebuilding, reached `HEALTHY`, and kept both public checks at 200. BuildKit was
+  then stopped cleanly; registry readiness remained healthy and all production services stayed active.
