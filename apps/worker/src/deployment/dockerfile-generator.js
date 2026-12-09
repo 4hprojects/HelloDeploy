@@ -343,11 +343,18 @@ function generateJava({ buildStrategy, javaVersion }) {
     ? 'sh ./mvnw -B -ntp -DskipTests clean package'
     : 'sh ./gradlew --no-daemon clean bootJar -x test';
   const outputDir = isMaven ? 'target' : 'build/libs';
+  // Maven Wrapper falls back from the configured ZIP to a tarball when
+  // `unzip` is absent, but still validates that tarball against the ZIP's
+  // pinned checksum. Temurin's JDK image does not include unzip, so install it
+  // in the disposable build stage before invoking a verified wrapper.
+  const wrapperPrerequisite = isMaven
+    ? 'RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*\n'
+    : '';
   // Spring Boot also leaves plain, sources, javadoc, and original jars beside
   // the executable one; exactly one candidate must remain, and it must carry
   // the BOOT-INF layout that `java -jar` needs.
   return `FROM eclipse-temurin:${javaVersion}-jdk AS builder
-WORKDIR /app
+${wrapperPrerequisite}WORKDIR /app
 COPY . .
 ENV MAVEN_OPTS="-Xmx512m" GRADLE_OPTS="-Xmx512m -Dorg.gradle.daemon=false"
 RUN ${build}

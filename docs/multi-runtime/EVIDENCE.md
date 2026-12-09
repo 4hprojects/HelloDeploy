@@ -444,3 +444,35 @@ workspace. Consequently no live remote build, push/pull, route, rollback, regist
 deletion, network-isolation, interruption, or resource-exhaustion gate is claimed.
 The reusable coordinator is ready, but its default run is preflight-only and no live
 execution was attempted without those protected inputs.
+
+## 2026-12-10 Java Maven production pilot preparation
+
+- The owner explicitly authorized a narrow production pilot on the existing host without an
+  off-device backup and acknowledged that recovery is limited if the host change fails.
+- Production configuration validation passed for both web and worker after enabling Java only for
+  project `6b1965f4dd57f4e9cc8e8398`. The services were restarted and remained active after the host
+  reboot. Builder control stayed on-demand and the BuildKit unit stayed stopped.
+- `builder-pilot-java-maven` uses the public repository fixture at
+  `tests/fixtures/multi-runtime/java-maven`, the `java_maven_v1` strategy, port 8080, Actuator health,
+  and a 512 MB project quota. It is owned by the active super administrator and was activated through
+  the audited review workflow. No other project was added to the Java allowlist.
+- Submission readiness exposed two local code defects: Python/PHP/Java were omitted from the approval
+  runtime set, and build-configuration audit metadata serialized a Mongoose subdocument larger than
+  the audit limit. The local patch adds versioned-runtime readiness checks and serializes a plain
+  object. Focused tests passed 33/33; the full suite passed 3,266/3,266; lint passed with three existing
+  documentation warnings; the four changed files pass Prettier; configuration validation passed.
+  This patch is not yet committed or installed in `/opt/hellodeploy`.
+- The first UI-equivalent registry check returned `denied`. After the owner installed a replacement
+  classic GitHub Packages token, the production registry probe passed and the on-demand builder
+  reached `READY` with 3.4 GB host RAM available, 2.1 GB swap free, and low pressure.
+- The super-admin's audited running-app quota was raised from 5 to 6 after confirming the five existing
+  apps reserved 1.25 GB and used about 310 MB combined. Deployment #1 then ran the real uncached Maven
+  build. BuildKit peaked at 889 MB while host available memory stayed above 3.3 GB; no existing app was
+  disrupted.
+- Deployment #1 failed before image creation because Temurin's JDK image lacks `unzip`. Maven Wrapper
+  changed the configured ZIP URL to `.tar.gz`, then correctly rejected that tarball against the pinned
+  ZIP checksum. The checksum itself matched the Maven Central ZIP. The local generator now installs
+  `unzip` only in Maven's disposable build stage; 144 focused Java, fixture, strategy, generator, and
+  versioned-worker tests pass. The fix is not yet committed or installed in `/opt/hellodeploy`.
+- The builder was stopped cleanly after diagnosis. No image push, deployment activation, route, or
+  rollback is claimed; production services and existing applications remained active.

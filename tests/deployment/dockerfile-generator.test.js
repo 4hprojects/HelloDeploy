@@ -477,11 +477,21 @@ describe('generateDockerfile — versioned Java strategies', () => {
   });
 
   it('builds Maven projects with their wrapper and skips tests', () => {
-    assert.match(maven(), /RUN sh \.\/mvnw -B -ntp -DskipTests clean package/);
+    const dockerfile = maven();
+
+    assert.match(
+      dockerfile,
+      /RUN apt-get update && apt-get install -y --no-install-recommends unzip/,
+    );
+    assert.ok(dockerfile.indexOf('install -y') < dockerfile.indexOf('RUN sh ./mvnw'));
+    assert.match(dockerfile, /RUN sh \.\/mvnw -B -ntp -DskipTests clean package/);
   });
 
   it('builds Gradle projects with their wrapper and skips tests', () => {
-    assert.match(gradle(), /RUN sh \.\/gradlew --no-daemon clean bootJar -x test/);
+    const dockerfile = gradle();
+
+    assert.doesNotMatch(dockerfile, /apt-get install/);
+    assert.match(dockerfile, /RUN sh \.\/gradlew --no-daemon clean bootJar -x test/);
   });
 
   it('requires exactly one Spring Boot executable jar from the build output', () => {

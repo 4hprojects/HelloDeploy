@@ -252,7 +252,7 @@ export async function updateBuildConfiguration({
     sourceIp,
     correlationId,
     metadata: {
-      buildConfiguration: project.buildConfiguration,
+      buildConfiguration: project.buildConfiguration.toObject(),
       buildStrategy: project.buildStrategy,
     },
   });

@@ -4,6 +4,7 @@ import {
   DetectionStatus,
   PLATFORM_MANAGED_ENV_NAMES,
   RuntimeType,
+  getBuildStrategyRuntime,
 } from '@hellodeploy/contracts';
 
 const SUPPORTED_RUNTIMES = new Set([
@@ -13,6 +14,9 @@ const SUPPORTED_RUNTIMES = new Set([
   RuntimeType.REACT,
   RuntimeType.VUE,
   RuntimeType.NEXTJS,
+  RuntimeType.PYTHON,
+  RuntimeType.PHP,
+  RuntimeType.JAVA,
 ]);
 
 // No server process runs at runtime, so the blast radius is static files behind nginx.
@@ -137,6 +141,14 @@ export function assessInitialApprovalReadiness({
   } else if (project.runtimeType === RuntimeType.NEXTJS) {
     runtimeConfigurationReady =
       Boolean(config.buildCommand?.trim()) && Boolean(config.startCommand?.trim());
+  } else if (
+    [RuntimeType.PYTHON, RuntimeType.PHP, RuntimeType.JAVA].includes(project.runtimeType)
+  ) {
+    runtimeConfigurationReady =
+      getBuildStrategyRuntime(project.buildStrategy) === project.runtimeType &&
+      Number.isInteger(config.applicationPort) &&
+      config.applicationPort >= 1 &&
+      config.applicationPort <= 65535;
   }
   runtimeConfigurationReady =
     runtimeConfigurationReady &&

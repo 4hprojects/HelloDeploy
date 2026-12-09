@@ -3,6 +3,7 @@ import { describe, it, before, after, beforeEach } from 'node:test';
 
 import {
   Domain,
+  AuditEvent,
   Notification,
   Project,
   ProjectInvitation,
@@ -19,9 +20,10 @@ import {
   ProjectTeardownStatus,
   QuotaScope,
 } from '@hellodeploy/contracts';
+import { configureAuditService } from '@hellodeploy/observability';
 import { startTestDb, stopTestDb, clearTestDb, objectId } from '../helpers/worker-db.js';
 
-const { createProject, deleteProject, updateProject } =
+const { createProject, deleteProject, updateBuildConfiguration, updateProject } =
   await import('../../apps/web/src/services/project.service.js');
 
 describe('project.service — createProject', () => {
@@ -101,6 +103,44 @@ describe('project.service — updateProject', () => {
     const fresh = await Project.findById(project._id).lean();
     assert.equal(fresh.name, 'After');
     assert.equal(fresh.slug, 'before');
+  });
+});
+
+describe('project.service — updateBuildConfiguration', () => {
+  before(async () => {
+    await startTestDb();
+    configureAuditService(AuditEvent);
+  });
+  after(async () => {
+    await stopTestDb();
+  });
+  beforeEach(async () => {
+    await clearTestDb();
+  });
+
+  it('records plain build settings without serializing Mongoose internals', async () => {
+    const ownerId = objectId();
+    const { project } = await createProject({ name: 'Configured App', ownerId });
+    project.runtimeType = 'EXPRESS';
+    await project.save();
+
+    const result = await updateBuildConfiguration({
+      projectId: project._id,
+      startCommand: 'npm start',
+      applicationPort: '3000',
+      healthCheckPath: '/health',
+      applicationRoot: '.',
+      buildStrategy: 'legacy_generated',
+      actorId: ownerId,
+    });
+
+    assert.equal(result.success, true);
+    const event = await AuditEvent.findOne({
+      action: 'project.build_configuration_updated',
+    }).lean();
+    assert.equal(event.metadata.buildConfiguration.startCommand, 'npm start');
+    assert.equal(event.metadata.buildConfiguration.applicationPort, 3000);
+    assert.ok(JSON.stringify(event.metadata).length < 10_000);
   });
 });
 

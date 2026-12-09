@@ -2625,3 +2625,24 @@ denied)`: nginx runs as `www-data`, and `/opt/hellodeploy` is `root:hellodeploy-
   - CI green on #197–#201
 - Host finding while measuring: swap was fully used (4095/4095 MiB) at 02:38 on 2026-11-05. The new memory and capacity rules surface this condition.
 - Backup evidence shows Unknown. The manifests are root-only, and reading them needs an owner decision.
+
+## 2026-12-10 — Narrow Java Maven Production Pilot
+
+- Enabled and allowlisted Java only for `builder-pilot-java-maven`
+  (`6b1965f4dd57f4e9cc8e8398`) on the existing production host. The project is active, owned by the
+  super administrator, uses `java_maven_v1`, port 8080, Actuator health, and a 512 MB quota.
+- Proceeded at the owner's explicit direction without an off-device backup; host-change recovery is
+  consequently limited. Production web, worker, nginx helper, Docker, Redis, and Cloudflare services
+  remained active after reboot and production configuration validation passed.
+- Fixed local approval readiness for versioned Python/PHP/Java strategies and bounded the build
+  configuration audit payload by converting the Mongoose subdocument to a plain object. Added
+  regression coverage. Focused tests passed 33/33; full tests passed 3,266/3,266; lint passed with
+  three existing documentation warnings; changed-file formatting and configuration checks passed.
+- The first production registry readiness request returned `denied`. The owner replaced the protected
+  classic GitHub Packages token; registry and builder readiness then passed. The super-admin running-app
+  quota was raised from 5 to 6 after a capacity check, and Java deployment #1 ran without disturbing
+  existing apps.
+- Deployment #1 failed before image creation: Temurin lacks `unzip`, so Maven Wrapper downloaded its
+  tar fallback and rejected it against the correctly pinned ZIP checksum. The local Maven template now
+  installs `unzip` in the disposable builder stage; 144 focused tests pass. BuildKit was stopped
+  cleanly. The fix still requires the normal commit and production release before retrying.
