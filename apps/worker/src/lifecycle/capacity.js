@@ -1,4 +1,10 @@
-import { Deployment, Project, resolveUserQuota } from '@hellodeploy/database';
+import {
+  Deployment,
+  PlatformSetting,
+  Project,
+  mongoose,
+  resolveUserQuota,
+} from '@hellodeploy/database';
 import {
   DeploymentStatus,
   MONITORING_POLICY_DEFAULTS,
@@ -17,22 +23,42 @@ export const RESERVATION_TTL_MS = 15 * 60 * 1000;
 // A snapshot older than this says nothing about the host right now.
 const SNAPSHOT_MAX_AGE_MS = 2 * 60 * 1000;
 
+// Counting and reserving must not interleave between two resumes of the same
+// owner, or both can see a free slot. A short per-owner lock serializes them;
+// it expires on its own if a worker dies while holding it.
+const CAPACITY_LOCK_PREFIX = 'lifecycle-capacity-lock:';
+const CAPACITY_LOCK_TTL_MS = 30 * 1000;
+const CAPACITY_LOCK_ATTEMPTS = 40;
+const CAPACITY_LOCK_RETRY_MS = 50;
+
 /**
- * Claim one of the owner's running-app slots for a resume.
- *
- * Claim-then-verify, like the port allocator: write the reservation, then
- * count running apps plus live reservations. When two resumes race for the
- * last slot, the project with the lower id keeps it and the other backs out,
- * so both cannot start and neither retries forever.
+ * Claim one of the owner's running-app slots for a resume. The count of
+ * running apps and other live reservations, and this project's reservation,
+ * happen under the owner's capacity lock, so of two resumes racing for the
+ * last slot exactly one gets it.
  *
  * @returns {Promise<{ ok: true } | { ok: false, message: string }>}
  */
 export async function reserveRunningAppSlot(project, now = new Date()) {
-  await Project.updateOne({ _id: project._id }, { $set: { 'lifecycle.capacityReservedAt': now } });
+  const decision = await withOwnerCapacityLock(project.ownerId, () =>
+    claimSlotLocked(project, now),
+  );
+  return (
+    decision ?? {
+      ok: false,
+      message: 'Another resume for this owner is being checked. Try again in a moment.',
+    }
+  );
+}
 
+async function claimSlotLocked(project, now) {
   const [quota, ownedProjects] = await Promise.all([
     resolveUserQuota(project.ownerId),
-    Project.find({ ownerId: project.ownerId, status: { $ne: ProjectStatus.ARCHIVED } })
+    Project.find({
+      ownerId: project.ownerId,
+      status: { $ne: ProjectStatus.ARCHIVED },
+      _id: { $ne: project._id },
+    })
       .select('_id lifecycle.capacityReservedAt')
       .lean(),
   ]);
@@ -47,26 +73,60 @@ export async function reserveRunningAppSlot(project, now = new Date()) {
     ).map(String),
   );
   const freshAfter = now.getTime() - RESERVATION_TTL_MS;
-  const reservedIds = ownedProjects
-    .filter(
-      (owned) =>
-        !runningIds.has(String(owned._id)) &&
-        owned.lifecycle?.capacityReservedAt &&
-        new Date(owned.lifecycle.capacityReservedAt).getTime() >= freshAfter,
-    )
-    .map((owned) => String(owned._id))
-    .sort();
+  const otherReservations = ownedProjects.filter(
+    (owned) =>
+      !runningIds.has(String(owned._id)) &&
+      owned.lifecycle?.capacityReservedAt &&
+      new Date(owned.lifecycle.capacityReservedAt).getTime() >= freshAfter,
+  ).length;
 
-  const rank = reservedIds.indexOf(String(project._id)) + 1;
-  if (rank > 0 && runningIds.size + rank <= quota.maxRunningApps) {
-    return { ok: true };
+  if (runningIds.size + otherReservations + 1 > quota.maxRunningApps) {
+    return {
+      ok: false,
+      message: `The project owner already has ${runningIds.size} of ${quota.maxRunningApps} running apps. Pause or delete another app, then resume again.`,
+    };
   }
+  await Project.updateOne({ _id: project._id }, { $set: { 'lifecycle.capacityReservedAt': now } });
+  return { ok: true };
+}
 
-  await releaseRunningAppSlot(project._id);
-  return {
-    ok: false,
-    message: `The project owner already has ${runningIds.size} of ${quota.maxRunningApps} running apps. Pause or delete another app, then resume again.`,
-  };
+/** Run `fn` holding the owner's capacity lock; null when it stays busy. */
+async function withOwnerCapacityLock(ownerId, fn) {
+  const key = `${CAPACITY_LOCK_PREFIX}${ownerId}`;
+  const token = new mongoose.Types.ObjectId().toString();
+  let acquired = false;
+  for (let attempt = 0; attempt < CAPACITY_LOCK_ATTEMPTS && !acquired; attempt += 1) {
+    const nowMs = Date.now();
+    try {
+      // Matches a free or expired lock; when it is held, the upsert collides
+      // on the unique key and this attempt waits.
+      const lock = await PlatformSetting.findOneAndUpdate(
+        { key, $or: [{ value: null }, { 'value.expiresAt': { $lt: new Date(nowMs) } }] },
+        { $set: { value: { token, expiresAt: new Date(nowMs + CAPACITY_LOCK_TTL_MS) } } },
+        { upsert: true, returnDocument: 'after' },
+      ).lean();
+      acquired = lock?.value?.token === token;
+    } catch (error) {
+      if (error?.code !== 11000) {
+        throw error;
+      }
+    }
+    if (!acquired) {
+      await new Promise((resolve) => setTimeout(resolve, CAPACITY_LOCK_RETRY_MS));
+    }
+  }
+  if (!acquired) {
+    return null;
+  }
+  try {
+    return await fn();
+  } finally {
+    await PlatformSetting.deleteOne({ key, 'value.token': token }).catch((error) =>
+      logger.warn('Lifecycle capacity: lock release failed; it expires on its own', {
+        error: error.message,
+      }),
+    );
+  }
 }
 
 export async function releaseRunningAppSlot(projectId) {

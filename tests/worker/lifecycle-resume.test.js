@@ -18,6 +18,7 @@ import { createDeployment, createProject } from '../helpers/worker-fixtures.js';
 import { acceptOperation, jobFor, seedPausedProject } from '../helpers/lifecycle-fixtures.js';
 
 const { handleResumeApplication } = await import('../../apps/worker/src/lifecycle/resume.js');
+const { reserveRunningAppSlot } = await import('../../apps/worker/src/lifecycle/capacity.js');
 
 const FIXTURE_ENV_VALUE = 'hello-fixture-value';
 
@@ -218,6 +219,21 @@ describe('resume application', () => {
       results.filter((result) => result.status === LifecycleOperationStatus.SUCCEEDED).length,
       1,
     );
+  });
+
+  it('never hands the last slot to a second project while another resume holds it (LC-12)', async () => {
+    const ownerId = objectId();
+    const first = await seedPausedProject({ ownerId });
+    const second = await seedPausedProject({ ownerId });
+    const { maxRunningApps } = await resolveUserQuota(ownerId);
+    await fillRunningSlots(ownerId, maxRunningApps - 1);
+    // Whichever project has the higher id reserves first; the lower id must
+    // not win a tie-break against a reservation it can already see.
+    const [lower, higher] = [first.project, second.project].sort((a, b) =>
+      String(a._id).localeCompare(String(b._id)),
+    );
+    await reserveRunningAppSlot(higher);
+    assert.equal((await reserveRunningAppSlot(lower)).ok, false);
   });
 
   it('refuses a project suspended after the request (LC-09)', async () => {
