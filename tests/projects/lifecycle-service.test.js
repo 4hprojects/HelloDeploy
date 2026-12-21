@@ -304,8 +304,11 @@ describe('lifecycle service', () => {
       const { project } = await pausedProject();
       const targetId = objectId();
       const { calls, deps } = resumeDeps({ success: true, deployment: { _id: objectId() } });
-      await resume(project, deps, { resumeMode: 'RELEASE', targetDeploymentId: targetId });
-      assert.equal(calls[0].args[1], targetId);
+      await resume(project, deps, {
+        resumeMode: 'RELEASE',
+        targetDeploymentId: targetId.toString(),
+      });
+      assert.equal(calls[0].args[1], targetId.toString());
     });
 
     it('records the deployment that carries the resume', async () => {
@@ -351,6 +354,16 @@ describe('lifecycle service', () => {
       const { deps } = resumeDeps({ success: true, deployment: { _id: objectId() } });
       const result = await resume(project, deps, { resumeMode: 'REBUILD' });
       assert.equal(result.success, true);
+    });
+
+    it('refuses a release target that is not a plain id string', async () => {
+      const { project } = await pausedProject();
+      const { deps } = resumeDeps({ success: true, deployment: { _id: objectId() } });
+      const result = await resume(project, deps, {
+        resumeMode: 'RELEASE',
+        targetDeploymentId: { $ne: null },
+      });
+      assert.equal(result.code, LifecycleErrorCode.VALIDATION_FAILED);
     });
 
     it('rejects an unknown resume option', async () => {

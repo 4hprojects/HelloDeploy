@@ -340,15 +340,18 @@ async function startDeploymentResume({ project, operation, resumeMode, params, d
   };
   let result;
   if (resumeMode === 'RELEASE') {
-    result = await deps.rollbackDeployment(
-      project._id,
-      params.targetDeploymentId,
-      params.actor.id,
-      {
-        ...common,
-        lifecycleIntent,
-      },
-    );
+    const targetId = params.targetDeploymentId;
+    if (typeof targetId !== 'string' || !mongoose.isValidObjectId(targetId)) {
+      await finishAcceptedOperation(operation, {
+        status: LifecycleOperationStatus.FAILED,
+        error: { code: LifecycleErrorCode.VALIDATION_FAILED, message: 'Choose a release.' },
+      });
+      return failure(LifecycleErrorCode.VALIDATION_FAILED, 'Choose a release.');
+    }
+    result = await deps.rollbackDeployment(project._id, targetId, params.actor.id, {
+      ...common,
+      lifecycleIntent,
+    });
   } else {
     let commitSha = null;
     if (resumeMode === 'REBUILD') {

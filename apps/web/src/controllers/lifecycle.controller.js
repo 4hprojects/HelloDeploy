@@ -70,7 +70,10 @@ function handleAction(action) {
       reason: typeof req.body.reason === 'string' ? req.body.reason : null,
       idempotencyKey: req.get('idempotency-key') ?? req.body.idempotencyKey,
       resumeMode: action === LifecycleAction.RESUME ? req.body.resumeMode || undefined : undefined,
-      targetDeploymentId: req.body.targetDeploymentId,
+      // Only a plain string can reach a query; an object here could carry
+      // query operators.
+      targetDeploymentId:
+        typeof req.body.targetDeploymentId === 'string' ? req.body.targetDeploymentId : undefined,
       correlationId: req.correlationId,
       sourceIp: req.ip,
     });
