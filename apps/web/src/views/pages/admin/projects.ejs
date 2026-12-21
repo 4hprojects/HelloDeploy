@@ -1,7 +1,24 @@
+<%
+  const lcOn = locals.lifecycleControlsEnabled && locals.lifecycleCounts;
+  const runtimeLabels = { NOT_DEPLOYED: 'Not deployed', RUNNING: 'Running', PAUSING: 'Pausing', PAUSED: 'Paused', RESUMING: 'Resuming', RESTARTING: 'Restarting', UNHEALTHY: 'Needs attention', SUSPENDED: 'Suspended', ARCHIVED: 'Archived' };
+  const showCount = (value) => value === null || value === undefined ? 'Unknown' : value;
+%>
 <div class="page-header">
   <h1 class="page-header__title">All Projects</h1>
   <p class="page-header__subtitle"><%= total %> total</p>
 </div>
+
+<% if (lcOn) { %>
+<dl class="admin-lifecycle-counts mb-6" aria-label="Application lifecycle counts">
+  <div><dt>Live (not paused)</dt><dd><%= showCount(lifecycleCounts.running) %></dd></div>
+  <div><dt><a href="/admin/projects?lifecycle=PAUSED">Paused</a></dt><dd><%= showCount(lifecycleCounts.paused) %></dd></div>
+  <div><dt>Suspended</dt><dd><%= showCount(lifecycleCounts.suspended) %></dd></div>
+  <div><dt>Not deployed</dt><dd><%= showCount(lifecycleCounts.notDeployed) %></dd></div>
+  <div><dt><a href="/admin/projects?lifecycle=FROZEN">Deployments frozen</a></dt><dd><%= showCount(lifecycleCounts.frozen) %></dd></div>
+  <div><dt>Operations in progress</dt><dd><%= showCount(lifecycleCounts.pendingOperations) %></dd></div>
+  <div><dt>Failed operations (24 h)</dt><dd><%= showCount(lifecycleCounts.failedOperations) %></dd></div>
+</dl>
+<% } %>
 
 <form method="GET" action="/admin/projects" class="filter-bar list-filters list-filters--one-select mb-6" role="search" aria-label="Filter projects">
   <div class="list-filters__grid">
@@ -22,7 +39,17 @@
         <option value="ARCHIVED" <%= filters.status === 'ARCHIVED' ? 'selected' : '' %>>Archived</option>
       </select>
     </div>
-    <% if (filters.search || filters.status) { %>
+    <% if (lcOn) { %>
+    <div class="form-group">
+      <label class="form-label" for="admin-project-lifecycle">Application</label>
+      <select class="form-select" id="admin-project-lifecycle" name="lifecycle" data-auto-submit>
+        <option value="">Any</option>
+        <option value="PAUSED" <%= filters.lifecycle === 'PAUSED' ? 'selected' : '' %>>Paused</option>
+        <option value="FROZEN" <%= filters.lifecycle === 'FROZEN' ? 'selected' : '' %>>Deployments frozen</option>
+      </select>
+    </div>
+    <% } %>
+    <% if (filters.search || filters.status || filters.lifecycle) { %>
     <a href="/admin/projects" class="button button--ghost list-filters__clear">Clear</a>
     <% } %>
   </div>
@@ -37,13 +64,38 @@
   </div>
 </div>
 <% } else { %>
+<% if (lcOn) { %>
+<form method="POST" action="/admin/projects/lifecycle/bulk" id="bulk-lifecycle" class="card mb-6"
+      data-confirm="Run this action on every selected project? Each project is checked on its own and you will see a result for each."
+      data-confirm-title="Bulk application action" data-confirm-accept-label="Run bulk action" data-confirm-variant="warning">
+  <div class="card__body admin-bulk-lifecycle">
+    <%- include('../../partials/csrf-field') %>
+    <p class="text-sm text-muted">Select up to <%= bulkLimit %> projects in the table, then choose an action. Archived and suspended projects are refused and reported.</p>
+    <div class="form-group">
+      <label class="form-label" for="bulk-action">Action</label>
+      <select class="form-select" id="bulk-action" name="action" required>
+        <option value="pause">Pause</option>
+        <option value="resume">Resume</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="bulk-reason">Reason (owners see it)</label>
+      <input class="form-input" id="bulk-reason" name="reason" maxlength="300" required autocomplete="off">
+    </div>
+    <label class="form-radio"><input type="checkbox" name="confirm" value="yes" required> I understand paused apps show visitors an unavailable page.</label>
+    <button type="submit" class="button button--warning">Run on selected</button>
+  </div>
+</form>
+<% } %>
 <div class="table-wrapper table-responsive">
   <table class="table table--responsive">
     <thead>
       <tr>
+        <% if (lcOn) { %><th scope="col"><span class="sr-only">Select</span></th><% } %>
         <th scope="col">Project</th>
         <th scope="col">Owner</th>
         <th scope="col">Status</th>
+        <% if (lcOn) { %><th scope="col">Application</th><% } %>
         <th scope="col">Created</th>
         <th scope="col"><span class="sr-only">Actions</span></th>
       </tr>
@@ -51,6 +103,11 @@
     <tbody>
       <% projects.forEach(p => { %>
       <tr>
+        <% if (lcOn) { %>
+        <td data-label="Select">
+          <input type="checkbox" name="projectIds" value="<%= p._id %>" form="bulk-lifecycle" id="select-<%= p._id %>" aria-label="Select <%= p.name %>">
+        </td>
+        <% } %>
         <td data-label="Project">
           <a href="/projects/<%= p.slug %>" class="table-link"><strong><%= p.name %></strong></a>
           <span class="text-muted text-xs d-block"><%= p.slug %></span>
@@ -69,9 +126,34 @@
           <span class="text-muted text-xs d-block">Reason: <%= p.suspensionReason %></span>
           <% } %>
         </td>
+        <% if (lcOn) { %>
+        <td data-label="Application">
+          <span class="text-sm"><%= runtimeLabels[p.runtimeState] || p.runtimeState %></span>
+          <% if (p.isFrozen) { %><span class="text-muted text-xs d-block">Deployments frozen</span><% } %>
+          <% if (p.runtimeState === 'PAUSED' && p.lifecycle?.pauseReason) { %><span class="text-muted text-xs d-block">Reason: <%= p.lifecycle.pauseReason %></span><% } %>
+        </td>
+        <% } %>
         <td class="text-sm text-muted" data-label="Created"><%= new Date(p.createdAt).toLocaleDateString('en-GB') %></td>
         <td class="text-right" data-label="Actions">
           <a href="/admin/quotas/PROJECT/<%= p._id %>" class="button button--ghost button--sm">Manage Quota</a>
+          <% if (lcOn && p.status === 'ACTIVE' && (p.runtimeState === 'RUNNING' || p.runtimeState === 'UNHEALTHY')) { %>
+          <form method="POST" action="/admin/projects/<%= p._id %>/lifecycle/pause" class="d-inline"
+                data-confirm="Pause <%= p.name %>? Visitors will see an unavailable page and the app stops. The owner sees that an administrator paused it."
+                data-confirm-title="Pause application" data-confirm-accept-label="Pause app"
+                data-confirm-pending-label="Pausing..." data-confirm-variant="warning" data-confirm-reason>
+            <%- include('../../partials/csrf-field') %>
+            <input type="hidden" name="reason" value="" />
+            <button type="submit" class="button button--ghost button--sm">Pause app</button>
+          </form>
+          <% } else if (lcOn && p.status === 'ACTIVE' && p.runtimeState === 'PAUSED') { %>
+          <form method="POST" action="/admin/projects/<%= p._id %>/lifecycle/resume" class="d-inline"
+                data-confirm="Resume <%= p.name %>? It goes live after it passes its health check."
+                data-confirm-title="Resume application" data-confirm-accept-label="Resume app"
+                data-confirm-pending-label="Resuming..." data-confirm-variant="success">
+            <%- include('../../partials/csrf-field') %>
+            <button type="submit" class="button button--ghost button--sm">Resume app</button>
+          </form>
+          <% } %>
           <% if (p.status === 'SUSPENDED') { %>
           <form method="POST" action="/admin/projects/<%= p._id %>/reactivate" class="d-inline"
                 data-confirm="Reactivate project <%= p.name %> and restore user access to it?"
@@ -105,11 +187,11 @@
 <% if (totalPages > 1) { %>
 <div class="pagination mt-4">
   <% if (page > 1) { %>
-  <a href="?page=<%= page - 1 %>&status=<%= encodeURIComponent(filters.status) %>&search=<%= encodeURIComponent(filters.search) %>" class="button button--ghost button--sm">Previous</a>
+  <a href="?page=<%= page - 1 %>&status=<%= encodeURIComponent(filters.status) %>&search=<%= encodeURIComponent(filters.search) %>&lifecycle=<%= encodeURIComponent(filters.lifecycle || '') %>" class="button button--ghost button--sm">Previous</a>
   <% } %>
   <span class="pagination__info text-sm text-muted">Page <%= page %> of <%= totalPages %></span>
   <% if (page < totalPages) { %>
-  <a href="?page=<%= page + 1 %>&status=<%= encodeURIComponent(filters.status) %>&search=<%= encodeURIComponent(filters.search) %>" class="button button--ghost button--sm">Next</a>
+  <a href="?page=<%= page + 1 %>&status=<%= encodeURIComponent(filters.status) %>&search=<%= encodeURIComponent(filters.search) %>&lifecycle=<%= encodeURIComponent(filters.lifecycle || '') %>" class="button button--ghost button--sm">Next</a>
   <% } %>
 </div>
 <% } %>

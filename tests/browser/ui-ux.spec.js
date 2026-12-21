@@ -480,6 +480,55 @@ test('keyboard focus is visible and returns after confirmation modal', async ({ 
   await expect(cancel).toBeFocused();
 });
 
+test('application lifecycle controls are accessible and confirm before pausing', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto('/projects/northstar-notes');
+  const card = page.locator('#application-lifecycle');
+  await expect(card.getByRole('heading', { name: 'Application' })).toBeVisible();
+  const results = await new AxeBuilder({ page })
+    .include('#application-lifecycle')
+    .include('#deployment-freeze')
+    .include('#lifecycle-schedules')
+    .analyze();
+  expect(
+    results.violations.filter((violation) => ['critical', 'serious'].includes(violation.impact)),
+  ).toEqual([]);
+
+  const pause = card.getByRole('button', { name: 'Pause app' });
+  await pause.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Pause application' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(pause).toBeFocused();
+});
+
+test('application lifecycle controls fit a phone screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto('/projects/northstar-notes');
+  await page.locator('#lifecycle-schedules summary').click();
+  const overflow = await page.evaluate(
+    () =>
+      globalThis.document.documentElement.scrollWidth -
+      globalThis.document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('admin projects page lifecycle counts and bulk form pass axe', async ({ page }) => {
+  await signIn(page, 'admin@hellodeploy.test');
+  await page.goto('/admin/projects');
+  await expect(page.getByRole('button', { name: 'Run on selected' })).toBeVisible();
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(
+    results.violations.filter((violation) => ['critical', 'serious'].includes(violation.impact)),
+  ).toEqual([]);
+});
+
 test('deployment history labels only the active release as live', async ({ page }) => {
   await signIn(page);
   await page.goto('/projects/northstar-notes/deployments');

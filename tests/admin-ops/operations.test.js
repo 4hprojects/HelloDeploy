@@ -79,6 +79,10 @@ describe('application health', () => {
     );
   });
 
+  it('reports a paused app as stopped, not as a missing container', () => {
+    assert.equal(health({ project: { ...live, paused: true }, container: null }), 'stopped');
+  });
+
   it('reports a missing live container as unhealthy', () => {
     assert.equal(health({ container: null }), 'unhealthy');
   });

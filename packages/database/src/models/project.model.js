@@ -5,6 +5,10 @@ import {
   RuntimeType,
   DetectionStatus,
   BuildStrategy,
+  DesiredRuntimeState,
+  ObservedRuntimeState,
+  LifecycleSource,
+  LIFECYCLE_REASON_MAX_LENGTH,
 } from '@hellodeploy/contracts';
 
 const { Schema } = mongoose;
@@ -51,6 +55,77 @@ const triggerFailureSchema = new Schema(
     at: { type: Date, required: true },
     commitSha: { type: String, default: null, maxlength: 40 },
     reason: { type: String, required: true, maxlength: 500 },
+  },
+  { _id: false },
+);
+
+const lifecycleErrorSchema = new Schema(
+  {
+    code: { type: String, required: true, maxlength: 64 },
+    message: { type: String, required: true, maxlength: 500 },
+    at: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+// Desired runtime state is the owner's (or an admin's, or a schedule's) intent;
+// observed state is what the worker last verified. They are kept apart so a
+// crash between the two is visible and the reconciler can finish the job.
+// Missing on legacy projects: they read as RUNNING and derive the rest from
+// activeDeploymentId, so no migration has to touch them.
+const lifecycleSchema = new Schema(
+  {
+    desiredState: {
+      type: String,
+      enum: Object.values(DesiredRuntimeState),
+      default: DesiredRuntimeState.RUNNING,
+    },
+    observedState: {
+      type: String,
+      enum: [...Object.values(ObservedRuntimeState), null],
+      default: null,
+    },
+    pausedAt: { type: Date, default: null },
+    pausedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    pauseReason: { type: String, default: null, maxlength: LIFECYCLE_REASON_MAX_LENGTH },
+    pauseSource: { type: String, enum: [...Object.values(LifecycleSource), null], default: null },
+    // Fencing token: every accepted lifecycle mutation increments it, and the
+    // worker refuses to start, route or finalize for an operation whose
+    // version is no longer current.
+    version: { type: Number, default: 0, min: 0 },
+    pendingOperationId: { type: Schema.Types.ObjectId, ref: 'LifecycleOperation', default: null },
+    lastOperationId: { type: Schema.Types.ObjectId, ref: 'LifecycleOperation', default: null },
+    lastError: { type: lifecycleErrorSchema, default: null },
+    // Set while a resume holds a running-app slot it has not filled yet.
+    capacityReservedAt: { type: Date, default: null },
+    observedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
+// The latest push that a pause or freeze stopped from deploying. Only the latest
+// is kept: GitHub retries and redeliveries make an exact count unreliable.
+const skippedCommitSchema = new Schema(
+  {
+    commitSha: { type: String, required: true, maxlength: 40 },
+    branch: { type: String, default: null, maxlength: 255 },
+    at: { type: Date, required: true },
+    deliveryId: { type: String, default: null, maxlength: 100 },
+    blockedBy: { type: String, required: true, maxlength: 32 },
+  },
+  { _id: false },
+);
+
+const deploymentFreezeSchema = new Schema(
+  {
+    enabled: { type: Boolean, default: false },
+    actorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    reason: { type: String, default: null, maxlength: LIFECYCLE_REASON_MAX_LENGTH },
+    at: { type: Date, default: null },
+    expiresAt: { type: Date, default: null },
+    // An expiry clears only the freeze it was set with, never a newer one.
+    version: { type: Number, default: 0, min: 0 },
+    lastSkipped: { type: skippedCommitSchema, default: null },
   },
   { _id: false },
 );
@@ -166,6 +241,8 @@ const projectSchema = new Schema(
     archivedAt: { type: Date, default: null },
     suspendedAt: { type: Date, default: null },
     suspensionReason: { type: String, default: null, maxlength: 500 },
+    lifecycle: { type: lifecycleSchema, default: () => ({}) },
+    deploymentFreeze: { type: deploymentFreezeSchema, default: () => ({}) },
   },
   {
     timestamps: true,
@@ -183,5 +260,8 @@ projectSchema.index(
   },
 );
 projectSchema.index({ activeDeploymentId: 1 }, { sparse: true });
+// Reconciler scan: paused projects and projects with an operation in flight.
+projectSchema.index({ 'lifecycle.desiredState': 1 });
+projectSchema.index({ 'lifecycle.pendingOperationId': 1 }, { sparse: true });
 
 export const Project = mongoose.models.Project ?? mongoose.model('Project', projectSchema);

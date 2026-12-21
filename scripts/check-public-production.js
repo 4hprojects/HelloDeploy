@@ -22,6 +22,7 @@ const PAGE_SCOPED_ASSET_KEYS = new Set([
   'css/deployment-detail.css',
   'css/environment.css',
   'js/environment.js',
+  'js/project-lifecycle.js',
 ]);
 
 function exactKeys(value, expected) {

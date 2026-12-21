@@ -5,6 +5,7 @@ import { Deployment, PlatformSetting, Project } from '@hellodeploy/database';
 import {
   AppHealth,
   ContainerRole,
+  DesiredRuntimeState,
   ADMIN_OPS_EVENT_CHANNEL,
   MONITORING_LEASE_KEY,
   MONITORING_POLICY_KEY,
@@ -482,7 +483,7 @@ async function loadContainerRecords(containers) {
     .filter((id) => /^[0-9a-f]{24}$/.test(id ?? ''));
   const projects = await Project.find({ status: { $ne: ProjectStatus.ARCHIVED } })
     .select(
-      '_id slug name status activeDeploymentId platformSubdomain maintenanceMode.enabled buildConfiguration.healthCheckPath',
+      '_id slug name status activeDeploymentId platformSubdomain maintenanceMode.enabled lifecycle.desiredState buildConfiguration.healthCheckPath',
     )
     .lean();
   const activeIds = projects.map((p) => p.activeDeploymentId).filter(Boolean);
@@ -551,6 +552,7 @@ function buildApps({ records, containers, probes, policy, probesEnabled, nowMs }
           status: project.status,
           activeDeploymentId: project.activeDeploymentId,
           maintenance: Boolean(project.maintenanceMode?.enabled),
+          paused: project.lifecycle?.desiredState === DesiredRuntimeState.PAUSED,
         },
         container,
         probe,

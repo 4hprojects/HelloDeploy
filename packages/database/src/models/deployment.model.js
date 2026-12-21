@@ -95,6 +95,32 @@ const deploymentSchema = new Schema(
     containerNetworkName: { type: String, default: null },
     // For rollback deployments: which deployment this was rolled back from
     sourceDeploymentId: { type: Schema.Types.ObjectId, ref: 'Deployment', default: null },
+    // Set when this deployment is an explicit "resume with a new deployment":
+    // the paused project goes live with it only while the operation's fencing
+    // version is still current.
+    lifecycleIntent: {
+      type: new Schema(
+        {
+          operationId: { type: Schema.Types.ObjectId, ref: 'LifecycleOperation', required: true },
+          fenceVersion: { type: Number, required: true, min: 0 },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    // An owner's audited emergency rollback through their own project freeze.
+    // Never lifts a pause, a suspension or a platform freeze.
+    freezeOverride: {
+      type: new Schema(
+        {
+          actorId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+          reason: { type: String, required: true, maxlength: 300 },
+          at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     // For rollback deployments: which live deployment the rollback replaced.
     replacedDeploymentId: { type: Schema.Types.ObjectId, ref: 'Deployment', default: null },
     // Random key of this deployment's anonymized study copy; deleted with the deployment.

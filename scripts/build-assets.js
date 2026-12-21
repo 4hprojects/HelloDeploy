@@ -23,6 +23,7 @@ const sources = [
   'js/admin-ops.js',
   'css/environment.css',
   'js/environment.js',
+  'js/project-lifecycle.js',
   'css/deployment-detail.css',
 ];
 

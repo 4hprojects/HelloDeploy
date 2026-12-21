@@ -100,6 +100,10 @@ The 2026-07-13 inspection that predates this hardening (dashboard-only pilot, no
 9. The candidate becomes the active release only after routing succeeds. A failed candidate leaves the previous healthy release serving traffic.
 10. HelloDeploy retains the configured healthy-release window for rollback and cleans expired artifacts.
 
+### Application lifecycle
+
+An Owner can pause (route every project hostname to a static 503 `no-store` page, then stop and remove the container), resume (start the retained release image under health check, then route), restart in place, or freeze deployments. Desired and observed state live on `Project.lifecycle` with a version number used as a fencing token; each request is a durable `LifecycleOperation` written before it is queued on the dedicated `lifecycle` queue, so pauses never wait behind builds and a Redis outage cannot lose one. Deployment admission (paused, project freeze, platform freeze) is checked at every entry point in the web and again in the worker at build start, activation and inside the route lock before the route switch. The worker reconciler enforces paused state after reboots and never starts containers. Precedence: archived > suspended > paused > maintenance > running.
+
 ## Data and Secret Boundaries
 
 - MongoDB is the durable source of truth for accounts, projects, memberships, repositories, deployments, domains, quotas, encrypted secrets, and audit events.

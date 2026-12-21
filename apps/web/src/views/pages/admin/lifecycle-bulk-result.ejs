@@ -1,0 +1,29 @@
+<% const done = results.filter((r) => r.success).length; %>
+<div class="page-header">
+  <h1 class="page-header__title">Bulk <%= action === 'PAUSE' ? 'pause' : 'resume' %> results</h1>
+  <p class="page-header__subtitle"><%= done %> of <%= results.length %> requested. Each request runs on its own; check a project's history for the outcome.</p>
+</div>
+
+<div class="table-wrapper table-responsive">
+  <table class="table table--responsive">
+    <caption class="sr-only">Result for each selected project</caption>
+    <thead>
+      <tr>
+        <th scope="col">Project</th>
+        <th scope="col">Result</th>
+        <th scope="col">Details</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% results.forEach((r) => { %>
+      <tr>
+        <td data-label="Project"><%= r.name || r.projectId %></td>
+        <td data-label="Result"><span class="status-badge status-badge--<%= r.success ? 'success' : 'danger' %>"><%= r.success ? 'Requested' : 'Refused' %></span></td>
+        <td class="text-sm text-muted" data-label="Details"><%= r.message %></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<p class="mt-6"><a href="/admin/projects">Back to all projects</a></p>

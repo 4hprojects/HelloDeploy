@@ -5,7 +5,7 @@ import {
   verifyDeployHookToken,
 } from '../services/project.service.js';
 import { createDeployment } from '../services/deployment.service.js';
-import { ApiError, DeploymentTrigger } from '@hellodeploy/contracts';
+import { ApiError, DeploymentTrigger, LifecycleErrorCode } from '@hellodeploy/contracts';
 
 export const getDeployHookSettings = asyncHandler(async (req, res) => {
   res.render('pages/projects/deploy-hook', {
@@ -64,6 +64,13 @@ export const postRevokeDeployHook = asyncHandler(async (req, res) => {
 
 // ─── Public trigger (unauthenticated, token-gated) ──────────────────────────────
 
+const LIFECYCLE_HOOK_REFUSALS = new Set([
+  LifecycleErrorCode.PAUSED,
+  LifecycleErrorCode.FROZEN,
+  LifecycleErrorCode.PLATFORM_FROZEN,
+  'LIFECYCLE_POLICY_UNAVAILABLE',
+]);
+
 export const postTriggerDeployHook = asyncHandler(async (req, res) => {
   const { projectId, token } = req.params;
 
@@ -78,6 +85,16 @@ export const postTriggerDeployHook = asyncHandler(async (req, res) => {
     triggerType: DeploymentTrigger.SYSTEM,
     correlationId: req.correlationId,
   });
+
+  if (!result.success && LIFECYCLE_HOOK_REFUSALS.has(result.code)) {
+    // Blocked on purpose; no reason, actor or project detail leaves the platform.
+    return res.status(409).json({
+      error: {
+        code: result.code,
+        message: 'Deployments are currently blocked for this project. Nothing was queued.',
+      },
+    });
+  }
 
   if (!result.success) {
     const isQuotaExceeded = result.code === ApiError.QUOTA_EXCEEDED;

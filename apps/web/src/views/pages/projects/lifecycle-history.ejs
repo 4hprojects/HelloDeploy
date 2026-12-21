@@ -1,0 +1,55 @@
+<%
+  const actionLabels = { PAUSE: 'Pause', RESUME: 'Resume', RESTART: 'Restart', FREEZE: 'Freeze deployments', UNFREEZE: 'Unfreeze deployments', RECONCILE: 'Automatic check' };
+  const statusLabels = { ACCEPTED: 'Waiting', RUNNING: 'In progress', SUCCEEDED: 'Done', FAILED: 'Failed', CANCELLED: 'Cancelled', SUPERSEDED: 'Replaced' };
+  const statusBadges = { ACCEPTED: 'queued', RUNNING: 'pending', SUCCEEDED: 'success', FAILED: 'danger', CANCELLED: 'neutral', SUPERSEDED: 'neutral' };
+  const sourceLabels = { OWNER: 'Owner', MAINTAINER: 'Maintainer', ADMIN: 'Administrator', SCHEDULE: 'Schedule', SYSTEM: 'HelloDeploy' };
+  const totalPages = Math.max(Math.ceil(total / limit), 1);
+%>
+<div class="page-header">
+  <h1 class="page-header__title">Application history</h1>
+  <p class="page-header__subtitle text-muted text-sm">Pauses, resumes, restarts and deployment freezes for <%= project.name %>, newest first.</p>
+</div>
+
+<div class="card">
+  <div class="card__body">
+    <% if (!operations.length) { %>
+    <div class="empty-state"><p class="empty-state__title">No application activity yet</p></div>
+    <% } else { %>
+    <div class="table-wrapper table-responsive table-responsive--flush">
+    <table class="table table--sm table--responsive">
+      <caption class="sr-only">Application lifecycle history, newest first</caption>
+      <thead>
+        <tr>
+          <th scope="col">Time</th>
+          <th scope="col">Action</th>
+          <th scope="col">By</th>
+          <th scope="col">Result</th>
+          <th scope="col">Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% operations.forEach((op) => { %>
+        <tr>
+          <td class="text-muted text-xs text-nowrap" data-label="Time"><time datetime="<%= new Date(op.createdAt).toISOString() %>"><%= new Date(op.createdAt).toISOString().replace('T', ' ').slice(0, 16) %> UTC</time></td>
+          <td data-label="Action"><%= actionLabels[op.action] || op.action %></td>
+          <td class="text-muted text-sm" data-label="By"><%= sourceLabels[op.source] || op.source %></td>
+          <td data-label="Result"><span class="status-badge status-badge--<%= statusBadges[op.status] || 'neutral' %>"><%= statusLabels[op.status] || op.status %></span></td>
+          <td class="text-muted text-xs" data-label="Details"><%= op.error?.message || op.reason || '—' %><% if (op.viaDeploymentId) { %> · <a href="/projects/<%= project.slug %>/deployments/<%= op.viaDeploymentId %>">deployment</a><% } %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <% } %>
+  </div>
+</div>
+
+<% if (totalPages > 1) { %>
+<nav class="pagination mt-4" aria-label="History pages">
+  <% if (page > 1) { %><a href="?page=<%= page - 1 %>" class="button button--ghost button--sm">Previous</a><% } %>
+  <span class="text-sm text-muted">Page <%= page %> of <%= totalPages %></span>
+  <% if (page < totalPages) { %><a href="?page=<%= page + 1 %>" class="button button--ghost button--sm">Next</a><% } %>
+</nav>
+<% } %>
+
+<p class="mt-6"><a href="/projects/<%= project.slug %>#application-lifecycle">Back to project</a></p>

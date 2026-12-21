@@ -130,6 +130,27 @@ export function buildEmailContent(kind, payload, { platformUrl } = {}) {
       }),
     };
   }
+  if (kind === 'lifecycle-failed') {
+    return {
+      subject: `${sanitizeEmailSubject(payload.actionLabel)} failed for ${sanitizeEmailSubject(payload.projectName)}`,
+      ...renderEmail({
+        platformUrl,
+        preheader: `HelloDeploy could not ${payload.actionVerb} ${payload.projectName}.`,
+        heading: `${payload.actionLabel} did not finish`,
+        greeting,
+        paragraphs: [
+          ['HelloDeploy could not ', payload.actionVerb, ' ', { strong: payload.projectName }, '.'],
+          payload.failureMessage,
+          payload.stateNote,
+        ].filter(Boolean),
+        details: [
+          ['Project', payload.projectName],
+          ['Action', payload.actionLabel],
+        ],
+        action: { label: 'Open project', url: payload.projectUrl },
+      }),
+    };
+  }
   if (kind === 'approval-requested') {
     return {
       subject: `Review needed: ${sanitizeEmailSubject(payload.projectName)}`,

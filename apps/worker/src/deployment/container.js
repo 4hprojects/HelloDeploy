@@ -424,3 +424,53 @@ export async function getContainerStats(containerIdOrName) {
     return null;
   }
 }
+
+const OBJECT_ID_PATTERN = /^[a-f0-9]{24}$/;
+
+/**
+ * Every container HelloDeploy started for one project, running or not, found
+ * by the labels `startContainer` sets. Labels are trusted platform metadata;
+ * the project id is checked so no caller can widen the filter.
+ *
+ * @param {string} projectId
+ * @returns {Promise<Array<{ id: string, deploymentId: string|null, state: string }>>}
+ */
+export async function listProjectContainers(projectId) {
+  const id = String(projectId);
+  if (!OBJECT_ID_PATTERN.test(id)) {
+    throw new Error('listProjectContainers requires a project ObjectId.');
+  }
+  const output = await runDocker([
+    'ps',
+    '--all',
+    '--no-trunc',
+    '--filter',
+    'label=hellodeploy.managed=true',
+    '--filter',
+    `label=hellodeploy.project=${id}`,
+    '--format',
+    '{{.ID}}\t{{.Label "hellodeploy.deployment"}}\t{{.State}}',
+  ]);
+  return output
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [containerId, deploymentId, state] = line.split('\t');
+      return { id: containerId, deploymentId: deploymentId || null, state: state ?? 'unknown' };
+    });
+}
+
+/** Restart a container in place with the same image, limits and environment. */
+export async function restartContainer(containerIdOrName) {
+  await runDocker(['restart', '--time', '15', containerIdOrName]);
+}
+
+/** True when the image is present in the local Docker image store. */
+export async function imageExists(imageRef) {
+  try {
+    await runDocker(['image', 'inspect', '--format', '{{.Id}}', imageRef]);
+    return true;
+  } catch {
+    return false;
+  }
+}

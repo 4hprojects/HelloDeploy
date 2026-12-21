@@ -52,6 +52,19 @@ describe('retention — cleanupOldReleases', () => {
     await clearTestDb();
   });
 
+  it("keeps a paused project's retained release image even when it is the oldest (LC-16)", async () => {
+    const project = await createProject();
+    const [oldest] = await seedHealthyReleases(project._id, 5);
+    await Deployment.updateOne({ _id: oldest._id }, { $set: { activeContainerId: null } });
+    await Project.updateOne(
+      { _id: project._id },
+      { $set: { activeDeploymentId: oldest._id, 'lifecycle.desiredState': 'PAUSED' } },
+    );
+    const stub = makeDockerStub();
+    await cleanupOldReleases(project._id, stub.deps);
+    assert.equal(stub.removedImages.includes('img-1'), false);
+  });
+
   it('does nothing when at or below the retention limit', async () => {
     const project = await createProject();
     await seedHealthyReleases(project._id, 3);

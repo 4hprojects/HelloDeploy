@@ -39,8 +39,11 @@ finished or moved, so `docs/todo/` no longer exists.
 
 ## Now — code
 
-Nothing open. #204 (production check treats admin, deployment and environment bundles as
-page-scoped) merged 2026-11-25. Take the next item from **Next**.
+- **Deployment lifecycle management** (pause, resume, restart, freeze, schedules, admin bulk):
+  code complete on `feat/deployment-lifecycle-management`, PR open, flag off. Package and
+  evidence: [todo/HelloDeploy-Deployment-Lifecycle/deployment-lifecycle/](todo/HelloDeploy-Deployment-Lifecycle/deployment-lifecycle/IMPLEMENTATION_PROGRESS.md).
+  Staging checks (host reboot, real ingress) and the production flag are owner actions in
+  that package's `OWNER_ACTIONS.md`.
 
 ## Now — owner
 

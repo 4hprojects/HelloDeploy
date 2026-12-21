@@ -228,6 +228,11 @@ export const env = {
   QUOTA_MAX_MEMORY_MB: quotaMaxMemoryMb,
   QUOTA_MAX_CPU_CORES: quotaMaxCpuCores,
 
+  // Pause/resume/restart, deployment freeze, bulk controls and schedules. Off
+  // hides the controls and answers their routes with 404. Deployment admission
+  // still honours a pause or freeze stored while it was on.
+  LIFECYCLE_CONTROLS_ENABLED: optional('LIFECYCLE_CONTROLS_ENABLED', 'false') === 'true',
+
   // Off by default: every project waits for an admin unless this is turned on.
   AUTO_APPROVAL_ENABLED: optional('AUTO_APPROVAL_ENABLED', 'false') === 'true',
 

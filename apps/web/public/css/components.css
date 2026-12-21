@@ -1311,6 +1311,89 @@ a.setup-guide__step-link:hover .setup-guide__label {
   margin-top: var(--space-6);
 }
 
+.lifecycle-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.lifecycle-card__actions {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+
+.lifecycle-card__actions fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.form-radio {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+}
+
+.form-radio input {
+  margin-top: var(--space-1);
+}
+
+.admin-lifecycle-counts {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  margin: 0;
+}
+
+.admin-lifecycle-counts div {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+
+.admin-lifecycle-counts dd {
+  margin: var(--space-1) 0 0;
+  font-weight: 600;
+}
+
+.admin-bulk-lifecycle {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lifecycle-schedule-form {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 32rem;
+}
+
+.lifecycle-schedule-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.lifecycle-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  padding-left: var(--space-6);
+}
+
+.lifecycle-history {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-2);
+  display: grid;
+  gap: var(--space-1);
+}
+
 @media (max-width: 64rem) {
   .project-details-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

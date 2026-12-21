@@ -142,11 +142,12 @@ export function sanitizeMaintenanceMessage(message) {
  * @param {{ subdomain: string, domain: string, message?: string }} opts
  * @returns {string}
  */
-export function generateMaintenanceBlock({ subdomain, domain, message }) {
-  const fqdn = `${subdomain}.${domain}`;
+export function generateMaintenanceBlock({ subdomain, domain, message, serverName }) {
+  // serverName covers verified custom domains, which have no platform suffix.
+  const fqdn = serverName ?? `${subdomain}.${domain}`;
   const safeMessage = sanitizeMaintenanceMessage(message);
 
-  return `# hellodeploy-maintenance: ${subdomain}
+  return `# hellodeploy-maintenance: ${serverName ?? subdomain}
 server {
     listen 80;
     server_name ${fqdn};
@@ -154,6 +155,49 @@ server {
     location / {
         add_header Retry-After 300 always;
         return 503 "${safeMessage}";
+    }
+}
+`;
+}
+
+// Static and self-contained: no scripts, no external assets, no project details.
+// Kept free of `"` and `$` so it sits safely inside an nginx string literal.
+const PAUSED_PAGE_HTML =
+  "<!doctype html><html lang='en'><head><meta charset='utf-8'>" +
+  "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
+  "<meta name='robots' content='noindex'><title>Application paused</title>" +
+  '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;' +
+  'font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f7f9;color:#1d232b}' +
+  'main{max-width:34rem;padding:2rem 1.25rem;text-align:center}h1{font-size:1.5rem;margin:0 0 .75rem}' +
+  'p{line-height:1.5;margin:0 0 .75rem}small{color:#4a5563}' +
+  '@media (prefers-color-scheme:dark){body{background:#14181d;color:#e7eaee}small{color:#aab3bf}}</style>' +
+  '</head><body><main><h1>This application is paused</h1>' +
+  '<p>Its owner has paused it for now. Please check back later.</p>' +
+  '<p><small>Hosted on HelloDeploy</small></p></main></body></html>';
+
+/**
+ * Server block for a paused application: every path and method answers 503
+ * with a static page that caches nowhere. It names no reason, actor or
+ * internal host, and sends no Retry-After because a pause has no end time.
+ *
+ * @param {{ serverName: string }} opts - validated FQDN (platform host or verified custom domain)
+ * @returns {string}
+ */
+export function generatePausedBlock({ serverName, generatedAt = new Date() }) {
+  return `# hellodeploy-paused: ${serverName}
+# generated: ${generatedAt.toISOString()}
+# WARNING: This file is auto-generated. Manual edits will be overwritten.
+
+server {
+    listen 80;
+    server_name ${serverName};
+
+    location / {
+        default_type text/html;
+        add_header X-HelloDeploy-Route "${serverName}" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Robots-Tag "noindex" always;
+        return 503 "${PAUSED_PAGE_HTML}";
     }
 }
 `;

@@ -118,6 +118,10 @@ export function createProbeTracker({ probe = probeOnce, now = () => new Date() }
  * reported as such, not as outages, and nothing is Healthy without probes.
  */
 export function deriveAppHealth({ project, container, probe, policy, probesEnabled, nowMs }) {
+  // A paused app keeps its release but has no container by design.
+  if (project.paused) {
+    return { status: AppHealth.STOPPED, reason: 'Paused' };
+  }
   if (project.maintenance) {
     return { status: AppHealth.MAINTENANCE, reason: 'Maintenance mode is on' };
   }

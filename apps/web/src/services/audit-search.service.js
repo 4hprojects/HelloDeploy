@@ -409,9 +409,13 @@ export const ACTIVITY_CATEGORIES = Object.freeze({
   domains: { label: 'Domains', pattern: /^domain\./ },
   secrets: { label: 'Secrets', pattern: /^(project\.secret|secrets\.)/ },
   members: { label: 'Members', pattern: /^project\.(member|invitation|ownership)/ },
+  application: {
+    label: 'Pause, resume and freeze',
+    pattern: /^(project\.lifecycle\.|project\.deployments\.|deployment\.freeze_override$)/,
+  },
   project: {
     label: 'Project settings',
-    pattern: /^(admin\.|project\.(?!secret|member|invitation|ownership))/,
+    pattern: /^(admin\.|project\.(?!secret|member|invitation|ownership|lifecycle\.|deployments\.))/,
   },
 });
 
@@ -423,6 +427,28 @@ const ACTION_LABELS = Object.freeze({
   'project.secrets_revealed': 'Secret values shown',
   'project.audit_exported': 'Activity exported',
   'secrets.decrypted': 'Secrets loaded for a deployment',
+  'project.lifecycle.schedule_created': 'Pause/resume schedule added',
+  'project.lifecycle.schedule_deleted': 'Pause/resume schedule removed',
+  'project.deployments.frozen': 'Deployments frozen',
+  'project.deployments.unfrozen': 'Deployments unfrozen',
+  'deployment.freeze_override': 'Emergency rollback through a freeze',
+  'project.lifecycle.reconcile.container_stopped': 'Stray container stopped while paused',
+});
+
+const LIFECYCLE_ACTION_NOUNS = Object.freeze({
+  pause: 'Pause',
+  resume: 'Resume',
+  restart: 'Restart',
+  reconcile: 'Automatic check',
+});
+
+const LIFECYCLE_OUTCOME_WORDS = Object.freeze({
+  requested: 'requested',
+  succeeded: 'finished',
+  failed: 'failed',
+  denied: 'refused',
+  cancelled: 'cancelled',
+  superseded: 'replaced by a newer request',
 });
 
 const TRIGGER_LABELS = Object.freeze({
@@ -474,6 +500,10 @@ export async function getProjectActivityActors(projectId) {
 export function describeAction(action) {
   if (ACTION_LABELS[action]) {
     return ACTION_LABELS[action];
+  }
+  const lifecycle = /^project\.lifecycle\.([a-z]+)\.([a-z_]+)$/.exec(action);
+  if (lifecycle && LIFECYCLE_ACTION_NOUNS[lifecycle[1]] && LIFECYCLE_OUTCOME_WORDS[lifecycle[2]]) {
+    return `${LIFECYCLE_ACTION_NOUNS[lifecycle[1]]} ${LIFECYCLE_OUTCOME_WORDS[lifecycle[2]]}`;
   }
   const [area, ...rest] = action.split('.');
   const verb = rest.join(' ').replaceAll('_', ' ');

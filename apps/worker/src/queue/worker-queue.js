@@ -11,3 +11,14 @@ export function setWorkerQueue(queue) {
 export function getWorkerQueue() {
   return _queue;
 }
+
+let _lifecycleQueue = null;
+
+/** Set the lifecycle queue the reconciler and scheduler dispatch to. */
+export function setWorkerLifecycleQueue(queue) {
+  _lifecycleQueue = queue;
+}
+
+export function getWorkerLifecycleQueue() {
+  return _lifecycleQueue;
+}

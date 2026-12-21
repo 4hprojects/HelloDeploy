@@ -92,6 +92,9 @@ const NOTIFICATION_QUEUE_NAME = 'notifications';
 // Builder start/stop requests travel apart from deployments, so an admin's
 // Emergency Stop never waits behind the build it is meant to stop.
 const BUILDER_CONTROL_QUEUE_NAME = 'builder-control';
+// Pause, resume, restart and reconcile. Separate from deployments so a long
+// build never delays an owner stopping their app.
+const LIFECYCLE_QUEUE_NAME = 'lifecycle';
 
 /**
  * Create the deployment BullMQ Queue (used by the web process to enqueue jobs).
@@ -116,6 +119,16 @@ export function createBuilderControlQueue(connection) {
       attempts: 1,
       removeOnComplete: { count: 200 },
       removeOnFail: { count: 200 },
+    },
+  });
+}
+
+export function createLifecycleQueue(connection) {
+  return new Queue(LIFECYCLE_QUEUE_NAME, {
+    connection,
+    defaultJobOptions: {
+      removeOnComplete: { count: 500 },
+      removeOnFail: { count: 500 },
     },
   });
 }
@@ -189,5 +202,19 @@ export function createBuilderControlWorker(connection, processor) {
     connection,
     concurrency: 1,
     lockDuration: 120_000,
+  });
+}
+
+/**
+ * The lifecycle consumer. Per-project ordering comes from the worker's project
+ * lock and fencing version, so a little concurrency lets one project's slow
+ * health check not hold up another project's pause.
+ */
+export function createLifecycleWorker(connection, processor, concurrency = 2) {
+  return new Worker(LIFECYCLE_QUEUE_NAME, processor, {
+    connection,
+    concurrency,
+    // A resume can wait a full health-check window (~60s) plus image pull.
+    lockDuration: 5 * 60 * 1000,
   });
 }

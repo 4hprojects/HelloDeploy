@@ -161,6 +161,23 @@ const VALIDATORS = {
       requireNumber(data, 'olderThanMs', JobType.CLEANUP_RELEASES);
     }
   },
+  ...Object.fromEntries(
+    [
+      JobType.PAUSE_APPLICATION,
+      JobType.RESUME_APPLICATION,
+      JobType.RESTART_APPLICATION,
+      JobType.RECONCILE_APPLICATION_STATE,
+    ].map((jobType) => [
+      jobType,
+      (data) => {
+        if (data.version !== 1) {
+          throw new JobPayloadValidationError(jobType, '"version" must be 1.');
+        }
+        requireString(data, 'projectId', jobType);
+        requireString(data, 'operationId', jobType);
+      },
+    ]),
+  ),
   [JobType.SEND_NOTIFICATION](data) {
     if (data.version !== 1) {
       throw new JobPayloadValidationError(JobType.SEND_NOTIFICATION, '"version" must be 1.');

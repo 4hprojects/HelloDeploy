@@ -84,6 +84,18 @@ import {
   getProjectActivity,
   getProjectActivityExport,
 } from '../../controllers/project-activity.controller.js';
+import {
+  requireLifecycleControls,
+  postPauseApplication,
+  postResumeApplication,
+  postRestartApplication,
+  postFreezeDeployments,
+  postUnfreezeDeployments,
+  getLifecycleStatus,
+  getLifecycleHistory,
+  postCreateSchedule,
+  postDeleteSchedule,
+} from '../../controllers/lifecycle.controller.js';
 import { validateObjectId } from '../../middleware/validate-object-id.js';
 import { requireEditableProject } from '../../middleware/require-editable-project.js';
 import { attachSetupGuide } from '../../middleware/attach-setup-guide.js';
@@ -98,7 +110,7 @@ const detectionGuide = attachSetupGuide('detection');
 const environmentGuide = attachSetupGuide('environment');
 const deploymentsGuide = attachSetupGuide('deployments');
 
-for (const param of ['userId', 'deploymentId', 'domainId']) {
+for (const param of ['userId', 'deploymentId', 'domainId', 'scheduleId']) {
   router.param(param, validateObjectId);
 }
 
@@ -216,6 +228,39 @@ router.post(
   ownerOnly,
   requireEditableProject,
   postUpdateNotificationPreference,
+);
+
+// Application lifecycle (pause / resume / restart) and deployment freeze.
+// requireLifecycleControls runs first so a disabled feature answers 404
+// without revealing whether the project exists.
+const lifecycleWrite = (role, handler) => [
+  requireAuth,
+  requireLifecycleControls,
+  role,
+  requireEditableProject,
+  deployActionLimiter,
+  handler,
+];
+router.post('/:slug/lifecycle/pause', ...lifecycleWrite(ownerOnly, postPauseApplication));
+router.post('/:slug/lifecycle/resume', ...lifecycleWrite(ownerOnly, postResumeApplication));
+router.post(
+  '/:slug/lifecycle/restart',
+  ...lifecycleWrite(ownerOrMaintainer, postRestartApplication),
+);
+router.post('/:slug/deployments/freeze', ...lifecycleWrite(ownerOnly, postFreezeDeployments));
+router.post('/:slug/deployments/unfreeze', ...lifecycleWrite(ownerOnly, postUnfreezeDeployments));
+router.post('/:slug/lifecycle/schedules', ...lifecycleWrite(ownerOnly, postCreateSchedule));
+router.post(
+  '/:slug/lifecycle/schedules/:scheduleId/delete',
+  ...lifecycleWrite(ownerOnly, postDeleteSchedule),
+);
+router.get('/:slug/lifecycle', requireAuth, requireLifecycleControls, anyRole, getLifecycleStatus);
+router.get(
+  '/:slug/lifecycle/history',
+  requireAuth,
+  requireLifecycleControls,
+  anyRole,
+  getLifecycleHistory,
 );
 
 // Deploy hook

@@ -3,8 +3,8 @@ import { describe, it, before, after, beforeEach } from 'node:test';
 
 process.env.NGINX_ENABLED = 'true';
 
-import { Deployment, Project } from '@hellodeploy/database';
-import { DeploymentStatus } from '@hellodeploy/contracts';
+import { Deployment, Domain, Project } from '@hellodeploy/database';
+import { DeploymentStatus, DesiredRuntimeState, DomainStatus } from '@hellodeploy/contracts';
 import { startTestDb, stopTestDb, clearTestDb } from '../helpers/worker-db.js';
 import { createProject, createDeployment } from '../helpers/worker-fixtures.js';
 
@@ -103,5 +103,61 @@ describe('stop-project job', () => {
     await assert.doesNotReject(() =>
       handleStopProject({ data: { projectId: '507f1f77bcf86cd799439011' } }, deps),
     );
+  });
+
+  describe('suspending a paused project', () => {
+    async function pausedProject() {
+      const project = await createProject({ platformSubdomain: 'paused-app' });
+      const deployment = await createDeployment(project._id, {
+        status: DeploymentStatus.HEALTHY,
+        activeContainerId: null,
+      });
+      await Project.updateOne(
+        { _id: project._id },
+        {
+          $set: {
+            activeDeploymentId: deployment._id,
+            'lifecycle.desiredState': DesiredRuntimeState.PAUSED,
+          },
+        },
+      );
+      return { project, deployment };
+    }
+
+    it('keeps the retained release for a later resume', async () => {
+      const { project, deployment } = await pausedProject();
+      await handleStopProject(makeJob(project), makeDeps().deps);
+      const fresh = await Project.findById(project._id).lean();
+      assert.equal(fresh.activeDeploymentId.toString(), deployment._id.toString());
+    });
+
+    it('leaves the retained release HEALTHY', async () => {
+      const { project, deployment } = await pausedProject();
+      await handleStopProject(makeJob(project), makeDeps().deps);
+      const fresh = await Deployment.findById(deployment._id).lean();
+      assert.equal(fresh.status, DeploymentStatus.HEALTHY);
+    });
+
+    it('keeps the voluntary pause', async () => {
+      const { project } = await pausedProject();
+      await handleStopProject(makeJob(project), makeDeps().deps);
+      const fresh = await Project.findById(project._id).lean();
+      assert.equal(fresh.lifecycle.desiredState, DesiredRuntimeState.PAUSED);
+    });
+  });
+
+  it('routes verified custom domains to the maintenance block too', async () => {
+    const project = await createProject({ platformSubdomain: 'with-domain' });
+    await Domain.create({
+      projectId: project._id,
+      hostname: 'www.example.com',
+      hostnameNormalized: 'www.example.com',
+      status: DomainStatus.ACTIVE,
+      verificationToken: 'token',
+      addedBy: project.ownerId,
+    });
+    const { deps, calls } = makeDeps();
+    await handleStopProject(makeJob(project), deps);
+    assert.equal(calls.activatedRoutes.length, 2);
   });
 });

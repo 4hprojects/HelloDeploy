@@ -20,6 +20,8 @@ import {
   getAdminProjects,
   postAdminSuspendProject,
   postAdminReactivateProject,
+  postAdminProjectLifecycle,
+  postAdminBulkLifecycle,
   getApprovalRequestsList,
   postReviewApprovalRequest,
   getAdminServer,
@@ -28,6 +30,8 @@ import {
   postResumeQueue,
   postEnableMaintenance,
   postDisableMaintenance,
+  postPlatformFreezeDeployments,
+  postPlatformUnfreezeDeployments,
   getAdminAuditEvents,
   getAdminAuditExport,
   getAdminQuota,
@@ -70,6 +74,7 @@ import {
   postSidebarPreference,
 } from '../../controllers/admin-ops.controller.js';
 import { validateObjectId } from '../../middleware/validate-object-id.js';
+import { requireLifecycleControls } from '../../controllers/lifecycle.controller.js';
 
 const router = Router();
 
@@ -141,6 +146,12 @@ router.post('/users/:userId/delete', requireSuperAdmin, postDeleteUser);
 router.get('/projects', getAdminProjects);
 router.post('/projects/:projectId/suspend', postAdminSuspendProject);
 router.post('/projects/:projectId/reactivate', postAdminReactivateProject);
+router.post('/projects/lifecycle/bulk', requireLifecycleControls, postAdminBulkLifecycle);
+router.post(
+  '/projects/:projectId/lifecycle/:action',
+  requireLifecycleControls,
+  postAdminProjectLifecycle,
+);
 
 router.get('/approval-requests', getApprovalRequestsList);
 router.post('/approval-requests/:requestId/review', postReviewApprovalRequest);
@@ -160,6 +171,20 @@ router.post('/server/queue/pause', requireSuperAdmin, postPauseQueue);
 router.post('/server/queue/resume', requireSuperAdmin, postResumeQueue);
 router.post('/server/maintenance/enable', requireSuperAdmin, postEnableMaintenance);
 router.post('/server/maintenance/disable', requireSuperAdmin, postDisableMaintenance);
+// A platform-wide deployment freeze blocks every project's deploys, the same
+// class of impact as pausing the queue, so it is a Super Admin lever.
+router.post(
+  '/server/deployments/freeze',
+  requireSuperAdmin,
+  requireLifecycleControls,
+  postPlatformFreezeDeployments,
+);
+router.post(
+  '/server/deployments/unfreeze',
+  requireSuperAdmin,
+  requireLifecycleControls,
+  postPlatformUnfreezeDeployments,
+);
 
 // The on-demand build service. Viewing and the registry check are open to
 // administrators; anything that starts, stops or reconfigures it needs a super

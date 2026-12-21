@@ -38,6 +38,7 @@ export function localsMiddleware(req, res, next) {
   res.locals.googleAuthEnabled = env.isGoogleAuthConfigured();
   res.locals.isStrategyEnabledFor = env.isStrategyEnabledFor;
   res.locals.builderControlEnabled = env.BUILDER_CONTROL_ENABLED;
+  res.locals.lifecycleControlsEnabled = env.LIFECYCLE_CONTROLS_ENABLED;
   res.locals.statusPresentation = getStatusPresentation;
   res.locals.assetPath = assetPath;
   res.locals.pageMetadata =

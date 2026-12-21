@@ -7,6 +7,7 @@ import {
   getStatusPresentation,
 } from '@hellodeploy/contracts';
 import { isTerminal } from '@hellodeploy/deployment-core';
+import { ProjectRole } from '@hellodeploy/contracts';
 import { Deployment, DeploymentEvent } from '@hellodeploy/database';
 import { env } from '../config/env.js';
 import { acquireStreamSlot, releaseStreamSlot } from '../services/sse-limiter.js';
@@ -251,9 +252,17 @@ export const postRollback = asyncHandler(async (req, res) => {
     return res.redirect(`/projects/${project.slug}/deployments`);
   }
 
+  // Only the owner may push an emergency rollback through their own freeze;
+  // a maintainer's rollback stays subject to it.
+  const freezeOverrideReason =
+    req.membership?.role === ProjectRole.OWNER ? req.body.freezeOverrideReason : null;
   const result = await rollbackDeployment(project._id, targetDeploymentId, req.session.user.id, {
     sourceIp: req.ip,
     correlationId: req.correlationId,
+    freezeOverride:
+      typeof freezeOverrideReason === 'string' && freezeOverrideReason.trim()
+        ? { reason: freezeOverrideReason }
+        : null,
   });
 
   if (!result.success) {

@@ -1,5 +1,11 @@
 import { asyncHandler } from '../utils/async-handler.js';
-import { ApprovalStatus } from '@hellodeploy/contracts';
+import {
+  ApprovalStatus,
+  LifecycleAction,
+  LifecycleSource,
+  isProjectFreezeActive,
+  resolveProjectRuntimeState,
+} from '@hellodeploy/contracts';
 import { AuditOutcome } from '@hellodeploy/contracts';
 import { writeAuditEvent } from '@hellodeploy/observability';
 import {
@@ -40,8 +46,19 @@ import {
   searchAuditEvents,
   toActionLabel,
 } from '../services/audit-search.service.js';
-import { getMaintenanceMode, setMaintenanceMode } from '../services/platform-settings.service.js';
+import {
+  getMaintenanceMode,
+  setMaintenanceMode,
+  setPlatformDeploymentFreeze,
+} from '../services/platform-settings.service.js';
+import { readPlatformDeploymentFreeze } from '@hellodeploy/database';
 import { env } from '../config/env.js';
+import {
+  BULK_LIFECYCLE_LIMIT,
+  getLifecycleCounts,
+  requestBulkLifecycleOperation,
+  requestLifecycleOperation,
+} from '../services/lifecycle.service.js';
 import { PROVISIONAL_APPROVAL_DELAY_MS } from '../services/provisional-approval.service.js';
 import { validateSetQuota } from '../validators/admin.validator.js';
 import { getUxMetrics } from '../services/product-analytics.service.js';
@@ -57,16 +74,20 @@ export const loadAdminPendingCounts = asyncHandler(async (req, res, next) => {
 // ─── Server dashboard ──────────────────────────────────────────────────────────
 
 export const getAdminServer = asyncHandler(async (req, res) => {
-  const [server, maintenance, failedTeardowns] = await Promise.all([
+  const [server, maintenance, failedTeardowns, platformFreeze] = await Promise.all([
     collectServerStats(),
     getMaintenanceMode(),
     getFailedTeardowns(),
+    env.LIFECYCLE_CONTROLS_ENABLED
+      ? readPlatformDeploymentFreeze().catch(() => ({ unknown: true }))
+      : null,
   ]);
   res.render('pages/admin/server', {
     title: 'Server & Queue',
     server,
     maintenance,
     failedTeardowns,
+    platformFreeze,
   });
 });
 
@@ -119,6 +140,33 @@ export const postResumeQueue = asyncHandler(async (req, res) => {
   }
   res.redirect('/admin/server');
 });
+
+function handlePlatformFreeze(enabled) {
+  return asyncHandler(async (req, res) => {
+    const result = await setPlatformDeploymentFreeze({
+      enabled,
+      reason: req.body.reason,
+      adminId: req.session.user.id,
+      adminRole: req.session.user.platformRole,
+      sourceIp: req.ip,
+      correlationId: req.correlationId,
+    });
+    if (!result.success) {
+      req.flash('error', result.error);
+    } else {
+      req.flash(
+        'success',
+        enabled
+          ? 'All deployments are frozen. Running apps keep running; queued deployments are refused when they reach the worker.'
+          : 'Platform deployment freeze lifted. Skipped pushes are not replayed.',
+      );
+    }
+    res.redirect('/admin/server#platform-deployment-freeze');
+  });
+}
+
+export const postPlatformFreezeDeployments = handlePlatformFreeze(true);
+export const postPlatformUnfreezeDeployments = handlePlatformFreeze(false);
 
 export const postEnableMaintenance = asyncHandler(async (req, res) => {
   const result = await setMaintenanceMode({
@@ -531,17 +579,88 @@ export const postDeleteUser = asyncHandler(async (req, res) => {
 export const getAdminProjects = asyncHandler(async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page) || 1);
   const { status, search } = req.query;
+  const lifecycleControlsEnabled = env.LIFECYCLE_CONTROLS_ENABLED;
+  const lifecycle =
+    lifecycleControlsEnabled && ['PAUSED', 'FROZEN'].includes(req.query.lifecycle)
+      ? req.query.lifecycle
+      : '';
 
-  const { projects, total, limit } = await getProjects({ page, status, search });
+  const [{ projects, total, limit }, lifecycleCounts] = await Promise.all([
+    getProjects({ page, status, search, lifecycle }),
+    lifecycleControlsEnabled ? getLifecycleCounts() : null,
+  ]);
 
   res.render('pages/admin/projects', {
     title: 'All Projects',
-    projects,
+    projects: projects.map((project) => ({
+      ...project,
+      runtimeState: resolveProjectRuntimeState(project),
+      isFrozen: isProjectFreezeActive(project),
+    })),
     total,
     page,
     limit,
     totalPages: Math.ceil(total / limit),
-    filters: { status: status ?? '', search: search ?? '' },
+    filters: { status: status ?? '', search: search ?? '', lifecycle },
+    lifecycleCounts,
+    bulkLimit: BULK_LIFECYCLE_LIMIT,
+  });
+});
+
+const ADMIN_LIFECYCLE_ACTIONS = Object.freeze({
+  pause: LifecycleAction.PAUSE,
+  resume: LifecycleAction.RESUME,
+});
+
+export const postAdminProjectLifecycle = asyncHandler(async (req, res) => {
+  const action = ADMIN_LIFECYCLE_ACTIONS[req.params.action];
+  if (!action) {
+    req.flash('error', 'Unknown action.');
+    return res.redirect('/admin/projects');
+  }
+  const result = await requestLifecycleOperation({
+    projectId: req.params.projectId,
+    action,
+    actor: { id: req.session.user.id, isPlatformAdmin: true, source: LifecycleSource.ADMIN },
+    reason: typeof req.body.reason === 'string' ? req.body.reason : null,
+    correlationId: req.correlationId,
+    sourceIp: req.ip,
+  });
+  if (!result.success) {
+    req.flash('error', result.error);
+  } else {
+    req.flash(
+      'success',
+      action === LifecycleAction.PAUSE
+        ? 'Pause requested. The owner sees that an administrator paused the app.'
+        : 'Resume requested. The app goes live after it passes its health check.',
+    );
+  }
+  return res.redirect('/admin/projects');
+});
+
+export const postAdminBulkLifecycle = asyncHandler(async (req, res) => {
+  const action = ADMIN_LIFECYCLE_ACTIONS[req.body.action];
+  if (req.body.confirm !== 'yes') {
+    req.flash('error', 'Tick the confirmation box to run a bulk action.');
+    return res.redirect('/admin/projects');
+  }
+  const result = await requestBulkLifecycleOperation({
+    projectIds: req.body.projectIds,
+    action,
+    actor: { id: req.session.user.id },
+    reason: req.body.reason,
+    correlationId: req.correlationId,
+    sourceIp: req.ip,
+  });
+  if (!result.success) {
+    req.flash('error', result.error);
+    return res.redirect('/admin/projects');
+  }
+  return res.render('pages/admin/lifecycle-bulk-result', {
+    title: 'Bulk action results',
+    action,
+    results: result.results,
   });
 });
 

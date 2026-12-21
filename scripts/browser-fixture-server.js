@@ -17,6 +17,9 @@ process.env.TURNSTILE_SECRET_KEY = '';
 // The admin Build Service page is checked for accessibility; with no Redis it
 // shows the builder as not reporting, and nothing can start one.
 process.env.BUILDER_CONTROL_ENABLED = 'true';
+// The project page's Application card (pause / resume / restart, freeze) is
+// checked for accessibility; with no Redis a request is saved but not queued.
+process.env.LIFECYCLE_CONTROLS_ENABLED = 'true';
 
 const { mkdir, rm } = await import('node:fs/promises');
 const { join } = await import('node:path');

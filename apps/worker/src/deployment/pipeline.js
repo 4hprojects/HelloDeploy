@@ -1,4 +1,11 @@
-import { Project, Deployment, DeploymentEvent, Domain, ProductEvent } from '@hellodeploy/database';
+import {
+  Project,
+  Deployment,
+  DeploymentEvent,
+  Domain,
+  LifecycleOperation,
+  ProductEvent,
+} from '@hellodeploy/database';
 import {
   APP_REPORT_PREFIX,
   DeploymentStatus,
@@ -7,6 +14,9 @@ import {
   DomainStatus,
   ProjectStatus,
   ADMIN_OPS_EVENT_CHANNEL,
+  DesiredRuntimeState,
+  LifecycleOperationStatus,
+  RuntimeState,
 } from '@hellodeploy/contracts';
 import { logger, writeAuditEvent } from '@hellodeploy/observability';
 import { reportDeploymentOutcome } from '../monitoring/registry.js';
@@ -23,14 +33,15 @@ import {
   summarizeAppError,
 } from './failure-diagnosis.js';
 import {
-  generateServerBlock,
-  generateCustomDomainServerBlock,
-  customDomainRouteSlug,
-} from '../nginx/template.js';
-import { isReservedSubdomain, isValidSubdomainLabel } from '../nginx/reserved-subdomains.js';
+  applyRoutes,
+  buildAppRoutes,
+  findRoutableCustomDomains,
+  resolveProjectSubdomain,
+} from '../nginx/project-routes.js';
 import { withProjectRouteLock } from '../nginx/project-route-lock.js';
 import { env } from '../config/env.js';
 import { removableImageReference } from './build.js';
+import { getWorkerDeploymentRefusal, isCurrentLifecycleIntent } from '../lifecycle/admission.js';
 
 /**
  * Shared release pipeline for ACTIVATE_RELEASE and ROLLBACK_RELEASE:
@@ -573,6 +584,93 @@ export async function runReleasePipeline({
     correlationId,
   );
 
+  // ── Route and persist under the project lock ───────────────────────────────
+  // The pre-routing checks, the route switch and the active-release write run
+  // inside one per-project critical section. A pause or maintenance change
+  // waits for it and then sees the release this pipeline published, rather
+  // than slipping between the route switch and the database write.
+  const published = await withProjectRouteLock(projectId, () =>
+    routeAndPersistRelease({
+      project,
+      projectId,
+      deploymentId,
+      containerId,
+      cName,
+      hostPort,
+      runtimeSpec,
+      correlationId,
+      deps,
+      opts,
+      statusOptions,
+      fail,
+      abandonRelease,
+    }),
+  );
+  if (!published.ok) {
+    return { ok: false };
+  }
+  const { oldDeployment } = published;
+
+  // Once the new release is durably active, previous-container cleanup is
+  // best-effort. A cleanup failure must not undo or misreport the healthy release;
+  // periodic retention can safely retry removal later.
+  if (oldDeployment?.activeContainerId) {
+    try {
+      await logEvent(
+        deploymentId,
+        'DEPLOY',
+        'INFO',
+        `Stopping previous container: ${oldDeployment.activeContainerId.slice(0, 12)}.`,
+        correlationId,
+      );
+      await deps.stopAndRemoveContainer(oldDeployment.activeContainerId);
+
+      if (opts.markPreviousRolledBack) {
+        await Deployment.updateOne(
+          { _id: oldDeployment._id },
+          {
+            $set: {
+              status: DeploymentStatus.ROLLED_BACK,
+              activeContainerId: null,
+              completedAt: new Date(),
+            },
+          },
+        );
+      }
+    } catch (err) {
+      logger.warn('ReleasePipeline: previous container cleanup deferred', {
+        deploymentId: deploymentId.toString(),
+        previousDeploymentId: oldDeployment._id.toString(),
+        correlationId,
+        error: err.message,
+      });
+    }
+  }
+
+  return { ok: true, containerId, hostPort, containerName: cName };
+}
+
+/**
+ * Pre-routing checks, route switch and active-release write for one release.
+ * Runs inside the project's route lock (see runReleasePipeline).
+ *
+ * @returns {Promise<{ ok: boolean, oldDeployment?: object|null }>}
+ */
+async function routeAndPersistRelease({
+  project,
+  projectId,
+  deploymentId,
+  containerId,
+  cName,
+  hostPort,
+  runtimeSpec,
+  correlationId,
+  deps,
+  opts,
+  statusOptions,
+  fail,
+  abandonRelease,
+}) {
   // ── Last check before traffic moves ─────────────────────────────────────────
   // Cancelling is allowed while a release is in flight, and this job is long past
   // its entry guard. Routing is the point of no return: after it, visitors are
@@ -588,7 +686,9 @@ export async function runReleasePipeline({
   // checked here too. Failing rather than returning quietly matters: a release
   // left mid-flight would satisfy the one-active-deployment check forever and
   // block the project even after it is reactivated.
-  const currentProject = await Project.findById(projectId).select('status').lean();
+  const currentProject = await Project.findById(projectId)
+    .select('status activeDeploymentId lifecycle deploymentFreeze')
+    .lean();
   if (currentProject && currentProject.status !== ProjectStatus.ACTIVE) {
     await logEvent(
       deploymentId,
@@ -604,10 +704,33 @@ export async function runReleasePipeline({
     );
   }
 
+  // Pause and freeze are rechecked here as well as at admission: either may be
+  // set while this release was building. The only release allowed through a
+  // pause is an explicit "resume with a new deployment" whose fencing version
+  // is still current.
+  const admissionFields = await Deployment.findById(deploymentId)
+    .select('lifecycleIntent freezeOverride')
+    .lean();
+  const lifecycleIntent = admissionFields?.lifecycleIntent ?? null;
+  const isResumeHandoff = isCurrentLifecycleIntent(currentProject, lifecycleIntent);
+  const lifecycleRefusal = currentProject
+    ? await getWorkerDeploymentRefusal(currentProject, admissionFields, deps)
+    : null;
+  if (lifecycleRefusal) {
+    await logEvent(
+      deploymentId,
+      'DEPLOY',
+      'ERROR',
+      `Release stopped before routing: ${lifecycleRefusal.message}`,
+      correlationId,
+    );
+    await deps.stopAndRemoveContainer(cName);
+    return fail(lifecycleRefusal.failureCode, lifecycleRefusal.message);
+  }
+
   // ── Nginx route activation ──────────────────────────────────────────────────
   if (env.NGINX_ENABLED) {
-    const subdomain = project.platformSubdomain ?? project.slug;
-    const subdomainUsable = isValidSubdomainLabel(subdomain) && !isReservedSubdomain(subdomain);
+    const { subdomain, isUsable: subdomainUsable } = resolveProjectSubdomain(project);
 
     if (!subdomainUsable && opts.failOnInvalidSubdomain) {
       await logEvent(
@@ -623,87 +746,59 @@ export async function runReleasePipeline({
 
     if (subdomainUsable) {
       try {
-        await withProjectRouteLock(projectId, async () => {
-          const customDomains = await Domain.find({
-            projectId,
-            status: {
-              $in: [DomainStatus.VERIFIED, DomainStatus.ACTIVATING, DomainStatus.ACTIVE],
-            },
-          }).lean();
-          const routes = [
-            {
-              slug: subdomain,
-              configContent: generateServerBlock({
-                subdomain,
-                domain: env.DEPLOYMENT_DOMAIN,
-                port: hostPort,
-                deploymentId: deploymentId.toString(),
-                isStreaming: runtimeSpec?.isStreaming === true,
-              }),
-            },
-            ...customDomains.map((domain) => ({
-              slug: customDomainRouteSlug(domain.hostnameNormalized),
-              configContent: generateCustomDomainServerBlock({
-                hostname: domain.hostnameNormalized,
-                port: hostPort,
-                deploymentId: deploymentId.toString(),
-                isStreaming: runtimeSpec?.isStreaming === true,
-              }),
-            })),
-          ];
-
-          if (deps.activateRoutes) {
-            await deps.activateRoutes({ routes });
-          } else {
-            for (const route of routes) {
-              await deps.activateRoute(route);
-            }
-          }
-
-          const newlyActiveIds = customDomains
-            .filter((domain) => domain.status !== DomainStatus.ACTIVE)
-            .map((domain) => domain._id);
-          if (newlyActiveIds.length > 0) {
-            try {
-              for (const domain of customDomains.filter(
-                (candidate) => candidate.status !== DomainStatus.ACTIVE,
-              )) {
-                const transitioned = await Domain.updateOne(
-                  { _id: domain._id, status: domain.status },
-                  {
-                    $set: {
-                      status: DomainStatus.ACTIVE,
-                      activatedAt: new Date(),
-                      operationError: null,
-                      operationCompletedAt: new Date(),
-                    },
-                  },
-                );
-                if (transitioned.modifiedCount > 0) {
-                  await writeAuditEvent({
-                    action: 'domain.activated',
-                    outcome: AuditOutcome.SUCCESS,
-                    actorId: null,
-                    targetType: 'domain',
-                    targetId: domain._id.toString(),
-                    correlationId,
-                    metadata: {
-                      projectId: projectId.toString(),
-                      hostname: domain.hostnameNormalized,
-                      activatedByDeployment: deploymentId.toString(),
-                    },
-                  });
-                }
-              }
-            } catch (err) {
-              logger.warn('ReleasePipeline: custom-domain state reconciliation deferred', {
-                deploymentId: deploymentId.toString(),
-                projectId: projectId.toString(),
-                error: err.message,
-              });
-            }
-          }
+        const customDomains = await findRoutableCustomDomains(projectId);
+        const routes = buildAppRoutes({
+          subdomain,
+          customDomains,
+          port: hostPort,
+          deploymentId: deploymentId.toString(),
+          isStreaming: runtimeSpec?.isStreaming === true,
         });
+        await applyRoutes(routes, deps);
+
+        const newlyActiveIds = customDomains
+          .filter((domain) => domain.status !== DomainStatus.ACTIVE)
+          .map((domain) => domain._id);
+        if (newlyActiveIds.length > 0) {
+          try {
+            for (const domain of customDomains.filter(
+              (candidate) => candidate.status !== DomainStatus.ACTIVE,
+            )) {
+              const transitioned = await Domain.updateOne(
+                { _id: domain._id, status: domain.status },
+                {
+                  $set: {
+                    status: DomainStatus.ACTIVE,
+                    activatedAt: new Date(),
+                    operationError: null,
+                    operationCompletedAt: new Date(),
+                  },
+                },
+              );
+              if (transitioned.modifiedCount > 0) {
+                await writeAuditEvent({
+                  action: 'domain.activated',
+                  outcome: AuditOutcome.SUCCESS,
+                  actorId: null,
+                  targetType: 'domain',
+                  targetId: domain._id.toString(),
+                  correlationId,
+                  metadata: {
+                    projectId: projectId.toString(),
+                    hostname: domain.hostnameNormalized,
+                    activatedByDeployment: deploymentId.toString(),
+                  },
+                });
+              }
+            }
+          } catch (err) {
+            logger.warn('ReleasePipeline: custom-domain state reconciliation deferred', {
+              deploymentId: deploymentId.toString(),
+              projectId: projectId.toString(),
+              error: err.message,
+            });
+          }
+        }
         await logEvent(
           deploymentId,
           'DEPLOY',
@@ -757,11 +852,22 @@ export async function runReleasePipeline({
   // candidate name is replaced and the pointer write is safe to repeat.
   let oldDeployment = null;
   try {
-    if (project.activeDeploymentId) {
-      oldDeployment = await Deployment.findById(project.activeDeploymentId).lean();
+    // Read under the lock: a resume or another release may have changed it
+    // since this job loaded the project.
+    const previousActiveId = currentProject?.activeDeploymentId ?? project.activeDeploymentId;
+    if (previousActiveId) {
+      oldDeployment = await Deployment.findById(previousActiveId).lean();
     }
 
-    await Project.updateOne({ _id: projectId }, { $set: { activeDeploymentId: deploymentId } });
+    await Project.updateOne(
+      { _id: projectId },
+      {
+        $set: {
+          activeDeploymentId: deploymentId,
+          ...(isResumeHandoff ? resumedLifecycleFields(lifecycleIntent) : {}),
+        },
+      },
+    );
 
     // Seed uptime now so the overview shows it before the first periodic sweep.
     const liveState = await deps.inspectContainer(cName);
@@ -776,6 +882,9 @@ export async function runReleasePipeline({
       },
       statusOptions,
     );
+    if (isResumeHandoff) {
+      await completeResumeHandoff(lifecycleIntent, deploymentId, correlationId);
+    }
   } catch (err) {
     logger.error('ReleasePipeline: CRITICAL — post-activation state update failed', {
       deploymentId: deploymentId.toString(),
@@ -786,43 +895,48 @@ export async function runReleasePipeline({
     throw err;
   }
 
-  // Once the new release is durably active, previous-container cleanup is
-  // best-effort. A cleanup failure must not undo or misreport the healthy release;
-  // periodic retention can safely retry removal later.
-  if (oldDeployment?.activeContainerId) {
-    try {
-      await logEvent(
-        deploymentId,
-        'DEPLOY',
-        'INFO',
-        `Stopping previous container: ${oldDeployment.activeContainerId.slice(0, 12)}.`,
-        correlationId,
-      );
-      await deps.stopAndRemoveContainer(oldDeployment.activeContainerId);
+  return { ok: true, oldDeployment };
+}
 
-      if (opts.markPreviousRolledBack) {
-        await Deployment.updateOne(
-          { _id: oldDeployment._id },
-          {
-            $set: {
-              status: DeploymentStatus.ROLLED_BACK,
-              activeContainerId: null,
-              completedAt: new Date(),
-            },
-          },
-        );
-      }
-    } catch (err) {
-      logger.warn('ReleasePipeline: previous container cleanup deferred', {
-        deploymentId: deploymentId.toString(),
-        previousDeploymentId: oldDeployment._id.toString(),
-        correlationId,
-        error: err.message,
-      });
-    }
-  }
+function resumedLifecycleFields() {
+  return {
+    'lifecycle.desiredState': DesiredRuntimeState.RUNNING,
+    'lifecycle.observedState': RuntimeState.RUNNING,
+    'lifecycle.pendingOperationId': null,
+    'lifecycle.pausedAt': null,
+    'lifecycle.pausedBy': null,
+    'lifecycle.pauseReason': null,
+    'lifecycle.pauseSource': null,
+    'lifecycle.lastError': null,
+    'lifecycle.capacityReservedAt': null,
+    'lifecycle.observedAt': new Date(),
+  };
+}
 
-  return { ok: true, containerId, hostPort, containerName: cName };
+async function completeResumeHandoff(intent, deploymentId, correlationId) {
+  await LifecycleOperation.updateOne(
+    {
+      _id: intent.operationId,
+      status: { $in: [LifecycleOperationStatus.ACCEPTED, LifecycleOperationStatus.RUNNING] },
+    },
+    {
+      $set: {
+        status: LifecycleOperationStatus.SUCCEEDED,
+        stage: 'DONE',
+        completedAt: new Date(),
+        resultSummary: 'Resumed with a new deployment.',
+      },
+    },
+  );
+  writeAuditEvent({
+    action: 'project.lifecycle.resume.succeeded',
+    outcome: AuditOutcome.SUCCESS,
+    actorRole: 'system',
+    targetType: 'deployment',
+    targetId: deploymentId.toString(),
+    correlationId,
+    metadata: { operationId: String(intent.operationId), viaDeployment: true },
+  }).catch(() => {});
 }
 
 function hasCrashed(state) {

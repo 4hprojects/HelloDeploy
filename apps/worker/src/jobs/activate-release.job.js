@@ -17,6 +17,7 @@ import { getProjectEnvVars } from '../deployment/secrets.js';
 import { activateRoute, activateRoutes } from '../nginx/helper-client.js';
 import { cleanupOldReleases } from '../deployment/retention.js';
 import { notifyDeploymentResult } from '../notification/deployment-notification.js';
+import { getWorkerDeploymentRefusal } from '../lifecycle/admission.js';
 import {
   runReleasePipeline,
   updateStatus,
@@ -80,6 +81,21 @@ export async function handleActivateRelease(job, deps = defaultDeps) {
         completedAt: new Date(),
       },
       { deps, removeImageOnFailure: true },
+    );
+    return;
+  }
+
+  const lifecycleRefusal = await getWorkerDeploymentRefusal(project, deployment, deps);
+  if (lifecycleRefusal) {
+    await updateStatus(
+      deploymentId,
+      DeploymentStatus.FAILED,
+      {
+        failureCode: lifecycleRefusal.failureCode,
+        failureSummary: lifecycleRefusal.message,
+        completedAt: new Date(),
+      },
+      { project, deps, removeImageOnFailure: true },
     );
     return;
   }

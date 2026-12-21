@@ -16,6 +16,7 @@ import {
   isPythonBuildStrategy,
   validateApplicationModule,
   parseImageReference,
+  getDeploymentRefusal,
 } from '@hellodeploy/contracts';
 import { isActive, nextSequenceNumber } from '@hellodeploy/deployment-core';
 import { writeAuditEvent } from '@hellodeploy/observability';
@@ -26,6 +27,7 @@ import { recordProductEvent } from './product-analytics.service.js';
 import { checkDeploymentQuota } from './quota.service.js';
 import { env } from '../config/env.js';
 import { checkBuilderDeploymentGate } from './builder-control.service.js';
+import { getPlatformDeploymentFreeze } from './platform-settings.service.js';
 
 const DEPLOYMENT_QUEUE_UNAVAILABLE_COPY =
   'Deployment queue is unavailable. Ask an administrator to check Redis and worker health, then try again.';
@@ -75,6 +77,30 @@ export async function findOwnerDeploymentRefusal(project) {
   return isOwnerBlocked
     ? "The project owner's account is suspended, so deployments are paused."
     : null;
+}
+
+/**
+ * Refusal from lifecycle policy (voluntary pause, project freeze, platform
+ * freeze), or null. Every deployment path calls this: manual, push, deploy
+ * hook, retry and rollback. The worker repeats it at dequeue and before
+ * routing. A platform policy that cannot be read refuses (fail closed).
+ *
+ * @param {object} project
+ * @param {{ allowPaused?: boolean, allowProjectFreeze?: boolean }} [opts]
+ * @returns {Promise<{ code: string, error: string } | null>}
+ */
+export async function checkLifecycleAdmission(project, opts = {}) {
+  let platformFreeze;
+  try {
+    platformFreeze = await getPlatformDeploymentFreeze();
+  } catch {
+    return {
+      code: 'LIFECYCLE_POLICY_UNAVAILABLE',
+      error: 'Deployment policy could not be checked right now. Try again shortly.',
+    };
+  }
+  const refusal = getDeploymentRefusal(project, { platformFreeze, ...opts });
+  return refusal ? { code: refusal.code, error: refusal.message } : null;
 }
 
 export function buildDeploymentJobPayload({
@@ -245,6 +271,7 @@ export async function createDeployment({
   commitSha: commitShaOverride = null,
   sourceIp,
   correlationId,
+  lifecycleIntent = null,
 }) {
   if (commitShaOverride !== null) {
     commitShaOverride = String(commitShaOverride).trim().toLowerCase();
@@ -261,6 +288,13 @@ export async function createDeployment({
     validateProjectDeploymentEligibility(project) ?? (await findOwnerDeploymentRefusal(project));
   if (eligibilityError) {
     return { success: false, error: eligibilityError };
+  }
+
+  const lifecycleRefusal = await checkLifecycleAdmission(project, {
+    allowPaused: Boolean(lifecycleIntent),
+  });
+  if (lifecycleRefusal) {
+    return { success: false, ...lifecycleRefusal };
   }
 
   if (!project.repositoryId) {
@@ -369,6 +403,7 @@ export async function createDeployment({
     configurationSnapshot: createConfigurationSnapshot(project, targetCommitSha),
     status: DeploymentStatus.QUEUED,
     startedAt: new Date(),
+    lifecycleIntent,
   });
   if (seqNum === 1) {
     await recordProductEvent({ name: 'first_deploy_started', userId: actorId, projectId });
@@ -495,6 +530,11 @@ export async function retryDeployment(deploymentId, projectId, actorId, opts = {
     validateProjectDeploymentEligibility(project) ?? (await findOwnerDeploymentRefusal(project));
   if (eligibilityError) {
     return { success: false, error: eligibilityError };
+  }
+
+  const lifecycleRefusal = await checkLifecycleAdmission(project);
+  if (lifecycleRefusal) {
+    return { success: false, ...lifecycleRefusal };
   }
 
   // A retry builds from the current settings, so it needs the same readiness
@@ -633,6 +673,17 @@ export async function rollbackDeployment(projectId, targetDeploymentId, actorId,
     return { success: false, error: ownerRefusal };
   }
 
+  // An emergency rollback may pass the owner's own project freeze, but only
+  // with a stated reason, and never a pause or a platform freeze.
+  const freezeOverrideReason = opts.freezeOverride?.reason?.trim().slice(0, 300) || null;
+  const lifecycleRefusal = await checkLifecycleAdmission(project, {
+    allowPaused: Boolean(opts.lifecycleIntent),
+    allowProjectFreeze: Boolean(freezeOverrideReason),
+  });
+  if (lifecycleRefusal) {
+    return { success: false, ...lifecycleRefusal };
+  }
+
   // From the request body, so it may not be an id at all. An operator object
   // reaching findById would match an arbitrary deployment; the project check
   // below would catch a cross-project match, but the rollback should be refused
@@ -709,6 +760,10 @@ export async function rollbackDeployment(projectId, targetDeploymentId, actorId,
     sourceDeploymentId: targetDeploymentId,
     replacedDeploymentId: project.activeDeploymentId ?? null,
     startedAt: new Date(),
+    lifecycleIntent: opts.lifecycleIntent ?? null,
+    freezeOverride: freezeOverrideReason
+      ? { actorId, reason: freezeOverrideReason, at: new Date() }
+      : null,
   });
 
   const queue = getDeploymentQueue();
@@ -752,8 +807,21 @@ export async function rollbackDeployment(projectId, targetDeploymentId, actorId,
       targetDeploymentId: targetDeploymentId.toString(),
       targetSequenceNumber: targetDeployment.sequenceNumber,
       replacedDeploymentId: project.activeDeploymentId?.toString() ?? null,
+      freezeOverride: freezeOverrideReason ? { reason: freezeOverrideReason } : null,
     },
   });
+  if (freezeOverrideReason) {
+    await writeAuditEvent({
+      action: 'deployment.freeze_override',
+      outcome: AuditOutcome.SUCCESS,
+      actorId,
+      targetType: 'deployment',
+      targetId: deployment._id.toString(),
+      sourceIp: opts.sourceIp,
+      correlationId: opts.correlationId,
+      metadata: { projectId: projectId.toString(), reason: freezeOverrideReason },
+    });
+  }
 
   return { success: true, deployment };
 }
