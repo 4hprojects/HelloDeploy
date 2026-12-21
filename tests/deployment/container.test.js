@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 process.env.GITHUB_APP_ID = '12345';
 process.env.GITHUB_APP_NAME = 'test-app';
 
-const { containerName, networkName } =
+const { containerName, networkName, listProjectContainers } =
   await import('../../apps/worker/src/deployment/container.js');
 
 describe('containerName', () => {
@@ -35,5 +35,15 @@ describe('managed container runtime limits', () => {
     assert.match(source, /'--log-driver',\s*'json-file'/);
     assert.match(source, /'--log-opt',\s*'max-size=10m'/);
     assert.match(source, /'--log-opt',\s*'max-file=3'/);
+  });
+});
+
+describe('listProjectContainers (LC-20)', () => {
+  it('refuses anything but a project id, so a pause can never list platform containers', async () => {
+    await assert.rejects(listProjectContainers('*'), /requires a project ObjectId/);
+  });
+
+  it('refuses an empty project id', async () => {
+    await assert.rejects(listProjectContainers(''), /requires a project ObjectId/);
   });
 });

@@ -15,6 +15,9 @@ const { hashPassword } = await import('@hellodeploy/auth');
 const { createApp } = await import('../../apps/web/src/app.js');
 const { env } = await import('../../apps/web/src/config/env.js');
 const { cancelDeployment } = await import('../../apps/web/src/services/deployment.service.js');
+const { adminReactivateProject } = await import('../../apps/web/src/services/admin.service.js');
+const { setPlatformDeploymentFreeze } =
+  await import('../../apps/web/src/services/platform-settings.service.js');
 const { requestBulkLifecycleOperation, getLifecycleCounts } =
   await import('../../apps/web/src/services/lifecycle.service.js');
 const { seedRunningProject, seedPausedProject } = await import('../helpers/lifecycle-fixtures.js');
@@ -194,6 +197,40 @@ describe('admin lifecycle bulk actions', () => {
       await seedRunningProject();
       await seedPausedProject();
       assert.equal((await getLifecycleCounts()).running, 1);
+    });
+  });
+
+  describe('admin suspension and a voluntary pause (LC-09)', () => {
+    it("keeps the owner's pause when an administrator reactivates the project", async () => {
+      const { project } = await seedPausedProject({ status: ProjectStatus.SUSPENDED });
+      await adminReactivateProject({
+        projectId: project._id,
+        adminId: '64b000000000000000000001',
+        adminRole: 'ADMIN',
+      });
+      const fresh = await Project.findById(project._id).lean();
+      assert.deepEqual(
+        [fresh.status, fresh.lifecycle.desiredState],
+        [ProjectStatus.ACTIVE, 'PAUSED'],
+      );
+    });
+
+    it('refuses an administrator resume while the project is suspended', async () => {
+      const { project } = await seedPausedProject({ status: ProjectStatus.SUSPENDED });
+      const { results } = await bulk([project._id.toString()], { action: 'RESUME' });
+      assert.equal(results[0].code, 'ADMIN_SUSPENDED');
+    });
+  });
+
+  describe('platform and project freezes (LC-22)', () => {
+    it('leaves a project freeze in place after a platform freeze is lifted', async () => {
+      const { project } = await seedRunningProject();
+      await Project.updateOne({ _id: project._id }, { $set: { 'deploymentFreeze.enabled': true } });
+      const admin = { adminId: '64b000000000000000000001', adminRole: 'SUPER_ADMIN' };
+      await setPlatformDeploymentFreeze({ enabled: true, reason: 'Incident', ...admin });
+      await setPlatformDeploymentFreeze({ enabled: false, ...admin });
+      const fresh = await Project.findById(project._id).lean();
+      assert.equal(fresh.deploymentFreeze.enabled, true);
     });
   });
 

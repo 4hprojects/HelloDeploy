@@ -506,6 +506,19 @@ test('application lifecycle controls are accessible and confirm before pausing',
   await expect(pause).toBeFocused();
 });
 
+test('application lifecycle controls fit a phone screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto('/projects/northstar-notes');
+  await page.locator('#lifecycle-schedules summary').click();
+  const overflow = await page.evaluate(
+    () =>
+      globalThis.document.documentElement.scrollWidth -
+      globalThis.document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
 test('admin projects page lifecycle counts and bulk form pass axe', async ({ page }) => {
   await signIn(page, 'admin@hellodeploy.test');
   await page.goto('/admin/projects');

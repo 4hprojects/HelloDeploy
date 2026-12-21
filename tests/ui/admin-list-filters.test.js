@@ -44,8 +44,9 @@ describe('admin users filters', () => {
 });
 
 describe('admin projects filters', () => {
-  it('applies the status filter as soon as it changes', () => {
-    assert.deepEqual(autoSubmitNames(projectsForm), ['status']);
+  // The Application (lifecycle) filter renders only while lifecycle controls are on.
+  it('applies the status and application filters as soon as they change', () => {
+    assert.deepEqual(autoSubmitNames(projectsForm), ['lifecycle', 'status']);
   });
 
   it('attaches a Search button to the search box', () => {
@@ -57,7 +58,7 @@ describe('admin projects filters', () => {
   });
 
   it('gives every control a visible label', () => {
-    const expected = ['admin-project-search', 'admin-project-status'];
+    const expected = ['admin-project-lifecycle', 'admin-project-search', 'admin-project-status'];
     assert.deepEqual(
       { labels: labelTargets(projectsForm), controls: controlIds(projectsForm) },
       { labels: expected, controls: expected },
