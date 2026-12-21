@@ -25,6 +25,7 @@ import { enqueueJob } from '@hellodeploy/queue';
 import { logger } from '@hellodeploy/observability';
 import { buildImageTag } from '@hellodeploy/deployment-core';
 import { env } from '../config/env.js';
+import { getWorkerDeploymentRefusal } from '../lifecycle/admission.js';
 import { getInstallationToken } from '../git/github-token.js';
 import { cloneExactCommit, clonePublicExactCommit } from '../git/clone.js';
 import {
@@ -247,6 +248,19 @@ export async function handleBuildDeployment(job, deps = defaultDeps) {
     await failBuild({
       failureCode: 'PROJECT_NOT_FOUND',
       failureSummary: 'Project or repository record not found.',
+      completedAt: new Date(),
+    });
+    return;
+  }
+
+  // A pause or freeze set while this deployment waited in the queue stops it
+  // before any build work starts.
+  const lifecycleRefusal = await getWorkerDeploymentRefusal(project, deployment, deps);
+  if (lifecycleRefusal) {
+    await logEvent(deploymentId, 'VALIDATE', 'ERROR', lifecycleRefusal.message, correlationId);
+    await failBuild({
+      failureCode: lifecycleRefusal.failureCode,
+      failureSummary: lifecycleRefusal.message,
       completedAt: new Date(),
     });
     return;

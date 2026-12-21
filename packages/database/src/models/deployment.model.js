@@ -108,6 +108,19 @@ const deploymentSchema = new Schema(
       ),
       default: null,
     },
+    // An owner's audited emergency rollback through their own project freeze.
+    // Never lifts a pause, a suspension or a platform freeze.
+    freezeOverride: {
+      type: new Schema(
+        {
+          actorId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+          reason: { type: String, required: true, maxlength: 300 },
+          at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     // For rollback deployments: which live deployment the rollback replaced.
     replacedDeploymentId: { type: Schema.Types.ObjectId, ref: 'Deployment', default: null },
     // Random key of this deployment's anonymized study copy; deleted with the deployment.

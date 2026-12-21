@@ -5,7 +5,6 @@ import {
   Domain,
   LifecycleOperation,
   ProductEvent,
-  readPlatformDeploymentFreeze,
 } from '@hellodeploy/database';
 import {
   APP_REPORT_PREFIX,
@@ -16,10 +15,8 @@ import {
   ProjectStatus,
   ADMIN_OPS_EVENT_CHANNEL,
   DesiredRuntimeState,
-  LifecycleErrorCode,
   LifecycleOperationStatus,
   RuntimeState,
-  getDeploymentRefusal,
 } from '@hellodeploy/contracts';
 import { logger, writeAuditEvent } from '@hellodeploy/observability';
 import { reportDeploymentOutcome } from '../monitoring/registry.js';
@@ -44,6 +41,7 @@ import {
 import { withProjectRouteLock } from '../nginx/project-route-lock.js';
 import { env } from '../config/env.js';
 import { removableImageReference } from './build.js';
+import { getWorkerDeploymentRefusal, isCurrentLifecycleIntent } from '../lifecycle/admission.js';
 
 /**
  * Shared release pipeline for ACTIVATE_RELEASE and ROLLBACK_RELEASE:
@@ -710,26 +708,13 @@ async function routeAndPersistRelease({
   // set while this release was building. The only release allowed through a
   // pause is an explicit "resume with a new deployment" whose fencing version
   // is still current.
-  const lifecycleIntent = await getLifecycleIntent(deploymentId);
+  const admissionFields = await Deployment.findById(deploymentId)
+    .select('lifecycleIntent freezeOverride')
+    .lean();
+  const lifecycleIntent = admissionFields?.lifecycleIntent ?? null;
   const isResumeHandoff = isCurrentLifecycleIntent(currentProject, lifecycleIntent);
-  let platformFreeze;
-  try {
-    platformFreeze = await (deps.readPlatformDeploymentFreeze ?? readPlatformDeploymentFreeze)();
-  } catch (err) {
-    // Fail closed: without the platform policy, do not publish.
-    await logEvent(
-      deploymentId,
-      'DEPLOY',
-      'ERROR',
-      'Could not read the platform deployment policy, so the release was not published.',
-      correlationId,
-    );
-    logger.error('Pipeline: platform freeze read failed', { error: err.message });
-    await deps.stopAndRemoveContainer(cName);
-    return fail('LIFECYCLE_POLICY_UNAVAILABLE', 'Deployment policy could not be read.');
-  }
   const lifecycleRefusal = currentProject
-    ? getDeploymentRefusal(currentProject, { platformFreeze, allowPaused: isResumeHandoff })
+    ? await getWorkerDeploymentRefusal(currentProject, admissionFields, deps)
     : null;
   if (lifecycleRefusal) {
     await logEvent(
@@ -740,7 +725,7 @@ async function routeAndPersistRelease({
       correlationId,
     );
     await deps.stopAndRemoveContainer(cName);
-    return fail(LIFECYCLE_FAILURE_CODES[lifecycleRefusal.code], lifecycleRefusal.message);
+    return fail(lifecycleRefusal.failureCode, lifecycleRefusal.message);
   }
 
   // ── Nginx route activation ──────────────────────────────────────────────────
@@ -911,31 +896,6 @@ async function routeAndPersistRelease({
   }
 
   return { ok: true, oldDeployment };
-}
-
-// Deployment failure codes for a lifecycle refusal caught before routing.
-const LIFECYCLE_FAILURE_CODES = Object.freeze({
-  [LifecycleErrorCode.PAUSED]: 'PROJECT_PAUSED',
-  [LifecycleErrorCode.FROZEN]: 'DEPLOYMENTS_FROZEN',
-  [LifecycleErrorCode.PLATFORM_FROZEN]: 'PLATFORM_DEPLOYMENTS_FROZEN',
-});
-
-async function getLifecycleIntent(deploymentId) {
-  const deployment = await Deployment.findById(deploymentId).select('lifecycleIntent').lean();
-  return deployment?.lifecycleIntent?.operationId ? deployment.lifecycleIntent : null;
-}
-
-/**
- * True when this release is the explicit "resume with a new deployment" the
- * project is still waiting for: same operation, same fencing version. A later
- * pause, resume or schedule bumps the version and this release stays out.
- */
-export function isCurrentLifecycleIntent(project, intent) {
-  return Boolean(
-    intent &&
-    project?.lifecycle?.version === intent.fenceVersion &&
-    String(project.lifecycle.pendingOperationId ?? '') === String(intent.operationId),
-  );
 }
 
 function resumedLifecycleFields() {

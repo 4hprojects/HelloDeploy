@@ -18,7 +18,7 @@ import {
 import { logger, writeAuditEvent } from '@hellodeploy/observability';
 import { enqueueJob } from '@hellodeploy/queue';
 import { getLifecycleQueue } from '../queue/client.js';
-import { cancelDeployment } from './deployment.service.js';
+import { cancelDeployment, createDeployment, rollbackDeployment } from './deployment.service.js';
 import { countRunningApps } from './quota.service.js';
 import { getPlatformDeploymentFreeze } from './platform-settings.service.js';
 
@@ -66,6 +66,8 @@ const defaultDeps = {
   getLifecycleQueue,
   enqueueJob,
   cancelDeployment,
+  createDeployment,
+  rollbackDeployment,
   getPlatformDeploymentFreeze,
   now: () => new Date(),
 };
@@ -165,8 +167,16 @@ export async function requestLifecycleOperation(params, deps = defaultDeps) {
   }
 
   const availability = getLifecycleActionAvailability(project, toViewer(actor));
+  const resumeMode = action === LifecycleAction.RESUME ? (params.resumeMode ?? 'RETAINED') : null;
+  if (resumeMode && !RESUME_MODES.has(resumeMode)) {
+    return failure(LifecycleErrorCode.VALIDATION_FAILED, 'Unknown resume option.');
+  }
   const decision = availability[AVAILABILITY_KEY[action]];
-  if (!decision.allowed) {
+  // Without a retained release only a new deployment can bring the app back.
+  const isRecoverableMissingRelease =
+    decision.code === LifecycleErrorCode.RELEASE_MISSING &&
+    (resumeMode === 'LATEST_COMMIT' || resumeMode === 'REBUILD');
+  if (!decision.allowed && !isRecoverableMissingRelease) {
     await auditRefusal({ project, action, actor, code: decision.code, correlationId, sourceIp });
     return failure(decision.code, decision.reason);
   }
@@ -205,6 +215,7 @@ export async function requestLifecycleOperation(params, deps = defaultDeps) {
       correlationId,
       scheduleId,
       deploymentId: action === LifecycleAction.RESUME ? project.activeDeploymentId : null,
+      resumeMode,
     });
   } catch (error) {
     if (error?.code === 11000 && idempotencyKey) {
@@ -284,8 +295,111 @@ export async function requestLifecycleOperation(params, deps = defaultDeps) {
     },
   });
 
+  if (resumeMode && resumeMode !== 'RETAINED') {
+    return startDeploymentResume({ project, operation, resumeMode, params, deps });
+  }
+
   const queued = await dispatchOperation(operation, deps);
   return { success: true, operation: operation.toObject(), queued };
+}
+
+const RESUME_MODES = new Set(['RETAINED', 'LATEST_COMMIT', 'RELEASE', 'REBUILD']);
+
+/**
+ * Resume through a normal gated deployment: the latest commit, another
+ * retained release, or a rebuild of the paused release's exact commit when
+ * its image is gone. Approval, quota, builder and freeze checks all apply.
+ * The deployment carries the operation's fencing version; the pipeline makes
+ * the app RUNNING only when that release goes live, so the paused page stays
+ * up until then and any failure leaves the app paused.
+ */
+async function startDeploymentResume({ project, operation, resumeMode, params, deps }) {
+  const lifecycleIntent = { operationId: operation._id, fenceVersion: operation.fenceVersion };
+  const common = {
+    actorId: params.actor.id,
+    sourceIp: params.sourceIp,
+    correlationId: params.correlationId ?? null,
+  };
+  let result;
+  if (resumeMode === 'RELEASE') {
+    result = await deps.rollbackDeployment(
+      project._id,
+      params.targetDeploymentId,
+      params.actor.id,
+      {
+        ...common,
+        lifecycleIntent,
+      },
+    );
+  } else {
+    let commitSha = null;
+    if (resumeMode === 'REBUILD') {
+      const retained = project.activeDeploymentId
+        ? await Deployment.findById(project.activeDeploymentId).select('commitSha').lean()
+        : null;
+      commitSha = retained?.commitSha ?? null;
+      if (!commitSha) {
+        result = { success: false, error: 'There is no retained release commit to rebuild.' };
+      }
+    }
+    result ??= await deps.createDeployment({
+      projectId: project._id,
+      ...common,
+      commitSha,
+      lifecycleIntent,
+    });
+  }
+
+  if (!result.success) {
+    const code = result.code ?? LifecycleErrorCode.INVALID_STATE;
+    await finishAcceptedOperation(operation, {
+      status: LifecycleOperationStatus.FAILED,
+      error: { code, message: String(result.error).slice(0, 500) },
+    });
+    return failure(code, result.error);
+  }
+
+  await LifecycleOperation.updateOne(
+    { _id: operation._id },
+    {
+      $set: {
+        viaDeploymentId: result.deployment._id,
+        status: LifecycleOperationStatus.RUNNING,
+        stage: 'DEPLOYING',
+        startedAt: deps.now(),
+        heartbeatAt: deps.now(),
+      },
+    },
+  );
+  return {
+    success: true,
+    operation: { ...operation.toObject(), viaDeploymentId: result.deployment._id },
+    deployment: result.deployment,
+    queued: true,
+  };
+}
+
+/** Close an operation the web accepted but could not start; the app stays paused. */
+async function finishAcceptedOperation(operation, { status, error }) {
+  const now = new Date();
+  await LifecycleOperation.updateOne(
+    { _id: operation._id },
+    { $set: { status, stage: status, completedAt: now, error } },
+  );
+  await Project.updateOne(
+    {
+      _id: operation.projectId,
+      'lifecycle.version': operation.fenceVersion,
+      'lifecycle.pendingOperationId': operation._id,
+    },
+    {
+      $set: {
+        'lifecycle.pendingOperationId': null,
+        'lifecycle.observedState': RuntimeState.PAUSED,
+        'lifecycle.lastError': { ...error, at: now },
+      },
+    },
+  );
 }
 
 /**

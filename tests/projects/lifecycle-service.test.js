@@ -251,6 +251,116 @@ describe('lifecycle service', () => {
     });
   });
 
+  describe('resume through a new deployment', () => {
+    function resumeDeps(result) {
+      const calls = [];
+      const { deps } = makeDeps();
+      const record =
+        (kind) =>
+        async (...args) => {
+          calls.push({ kind, args });
+          return typeof result === 'function' ? result() : result;
+        };
+      return {
+        calls,
+        deps: {
+          ...deps,
+          createDeployment: record('create'),
+          rollbackDeployment: record('rollback'),
+        },
+      };
+    }
+
+    function resume(project, deps, extra) {
+      return requestLifecycleOperation(
+        {
+          projectId: project._id,
+          action: LifecycleAction.RESUME,
+          actor: ownerActor(project.ownerId),
+          ...extra,
+        },
+        deps,
+      );
+    }
+
+    it('passes the operation fence to the latest-commit deployment', async () => {
+      const { project } = await pausedProject();
+      const { calls, deps } = resumeDeps({ success: true, deployment: { _id: objectId() } });
+      const result = await resume(project, deps, { resumeMode: 'LATEST_COMMIT' });
+      assert.deepEqual(calls[0].args[0].lifecycleIntent, {
+        operationId: result.operation._id,
+        fenceVersion: 4,
+      });
+    });
+
+    it('rebuilds the exact commit of the retained release', async () => {
+      const { project, live } = await pausedProject();
+      const { calls, deps } = resumeDeps({ success: true, deployment: { _id: objectId() } });
+      await resume(project, deps, { resumeMode: 'REBUILD' });
+      assert.equal(calls[0].args[0].commitSha, live.commitSha);
+    });
+
+    it('rolls back to the chosen retained release', async () => {
+      const { project } = await pausedProject();
+      const targetId = objectId();
+      const { calls, deps } = resumeDeps({ success: true, deployment: { _id: objectId() } });
+      await resume(project, deps, { resumeMode: 'RELEASE', targetDeploymentId: targetId });
+      assert.equal(calls[0].args[1], targetId);
+    });
+
+    it('records the deployment that carries the resume', async () => {
+      const { project } = await pausedProject();
+      const deploymentId = objectId();
+      const { deps } = resumeDeps({ success: true, deployment: { _id: deploymentId } });
+      const result = await resume(project, deps, { resumeMode: 'LATEST_COMMIT' });
+      const operation = await LifecycleOperation.findById(result.operation._id).lean();
+      assert.equal(operation.viaDeploymentId.toString(), deploymentId.toString());
+    });
+
+    it('queues no lifecycle job for a deployment-based resume', async () => {
+      const { project } = await pausedProject();
+      const { deps } = resumeDeps({ success: true, deployment: { _id: objectId() } });
+      const jobs = [];
+      deps.enqueueJob = async (...args) => jobs.push(args);
+      await resume(project, deps, { resumeMode: 'LATEST_COMMIT' });
+      assert.equal(jobs.length, 0);
+    });
+
+    it('keeps the app paused when the deployment is refused', async () => {
+      const { project } = await pausedProject();
+      const { deps } = resumeDeps({ success: false, code: 'FROZEN', error: 'Frozen.' });
+      await resume(project, deps, { resumeMode: 'LATEST_COMMIT' });
+      const fresh = await Project.findById(project._id).lean();
+      assert.deepEqual(
+        [fresh.lifecycle.observedState, fresh.lifecycle.pendingOperationId],
+        [RuntimeState.PAUSED, null],
+      );
+    });
+
+    it('fails the operation when the deployment is refused', async () => {
+      const { project } = await pausedProject();
+      const { deps } = resumeDeps({ success: false, code: 'FROZEN', error: 'Frozen.' });
+      await resume(project, deps, { resumeMode: 'LATEST_COMMIT' });
+      const operation = await LifecycleOperation.findOne({ projectId: project._id }).lean();
+      assert.equal(operation.status, LifecycleOperationStatus.FAILED);
+    });
+
+    it('offers a rebuild when the retained release image is gone', async () => {
+      const { project, live } = await pausedProject();
+      await Deployment.updateOne({ _id: live._id }, { $set: { imageTag: null, imageRef: null } });
+      const { deps } = resumeDeps({ success: true, deployment: { _id: objectId() } });
+      const result = await resume(project, deps, { resumeMode: 'REBUILD' });
+      assert.equal(result.success, true);
+    });
+
+    it('rejects an unknown resume option', async () => {
+      const { project } = await pausedProject();
+      const { deps } = resumeDeps({ success: true, deployment: { _id: objectId() } });
+      const result = await resume(project, deps, { resumeMode: 'WAKE' });
+      assert.equal(result.code, LifecycleErrorCode.VALIDATION_FAILED);
+    });
+  });
+
   describe('deployment freeze', () => {
     it('freezes without touching the runtime state', async () => {
       const { project } = await createLiveProject();

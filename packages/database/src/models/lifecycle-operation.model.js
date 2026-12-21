@@ -50,7 +50,7 @@ const lifecycleOperationSchema = new Schema(
     viaDeploymentId: { type: Schema.Types.ObjectId, ref: 'Deployment', default: null },
     resumeMode: {
       type: String,
-      enum: ['RETAINED', 'LATEST_COMMIT', 'RELEASE', null],
+      enum: ['RETAINED', 'LATEST_COMMIT', 'RELEASE', 'REBUILD', null],
       default: null,
     },
     attempts: { type: Number, default: 0, min: 0 },

@@ -164,18 +164,28 @@ export function resolveProjectRuntimeState(project) {
  * paths, which keep the pause in force until their release goes live.
  *
  * @param {object} project
- * @param {{ platformFreeze?: { enabled?: boolean } | null, allowPaused?: boolean, now?: Date }} [opts]
+ * `allowProjectFreeze` is set only for an audited emergency rollback the
+ * owner explicitly requested with a reason. It never lifts a pause or a
+ * platform freeze.
+ *
+ * @param {{ platformFreeze?: { enabled?: boolean } | null, allowPaused?: boolean,
+ *   allowProjectFreeze?: boolean, now?: Date }} [opts]
  * @returns {{ code: string, message: string } | null}
  */
 export function getDeploymentRefusal(project, opts = {}) {
-  const { platformFreeze = null, allowPaused = false, now = new Date() } = opts;
+  const {
+    platformFreeze = null,
+    allowPaused = false,
+    allowProjectFreeze = false,
+    now = new Date(),
+  } = opts;
   if (isPauseRequested(project) && !allowPaused) {
     return {
       code: LifecycleErrorCode.PAUSED,
       message: 'The application is paused, so new deployments are blocked. Resume it first.',
     };
   }
-  if (isProjectFreezeActive(project, now)) {
+  if (isProjectFreezeActive(project, now) && !allowProjectFreeze) {
     return {
       code: LifecycleErrorCode.FROZEN,
       message: 'Deployments are frozen for this project. Unfreeze deployments to deploy again.',

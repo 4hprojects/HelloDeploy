@@ -1,5 +1,10 @@
 import { Repository, Project, User } from '@hellodeploy/database';
-import { DeploymentMode, ProjectStatus, DeploymentTrigger } from '@hellodeploy/contracts';
+import {
+  DeploymentMode,
+  ProjectStatus,
+  DeploymentTrigger,
+  LifecycleErrorCode,
+} from '@hellodeploy/contracts';
 import { logger } from '@hellodeploy/observability';
 import { verifyWebhookSignature } from '../services/github.service.js';
 import { recordWebhookOutcome } from '../services/webhook-health.service.js';
@@ -170,7 +175,20 @@ const defaultPushDeps = {
   sendProjectPausedEmail,
 };
 
-export async function handlePushEvent(payload, correlationId, deps = defaultPushDeps) {
+// Lifecycle refusals are expected while an owner has paused or frozen
+// deployments: they record the skipped push instead of a trigger failure.
+const LIFECYCLE_SKIP_CODES = new Set([
+  LifecycleErrorCode.PAUSED,
+  LifecycleErrorCode.FROZEN,
+  LifecycleErrorCode.PLATFORM_FROZEN,
+]);
+
+export async function handlePushEvent(
+  payload,
+  correlationId,
+  deps = defaultPushDeps,
+  { deliveryId = null } = {},
+) {
   const { repository, ref, after: newSha, head_commit, commits, installation } = payload;
   // Coerced before they reach a query. Mongoose casts an operator's operand but
   // not the operator itself, so `{ $ne: null }` arriving here would match records
@@ -282,6 +300,35 @@ export async function handlePushEvent(payload, correlationId, deps = defaultPush
         success: false,
         error: 'HelloDeploy could not start the deployment. Deploy it from the Deployments page.',
       };
+    }
+
+    if (!result.success && LIFECYCLE_SKIP_CODES.has(result.code)) {
+      // Only the latest push is kept, and a redelivery of the one already
+      // recorded is not recorded again. Nothing is replayed later: the owner
+      // deploys the skipped commit explicitly once they unfreeze or resume.
+      await deps.Project.updateOne(
+        {
+          _id: project._id,
+          'deploymentFreeze.lastSkipped.deliveryId': { $ne: deliveryId ?? '__none__' },
+        },
+        {
+          $set: {
+            'deploymentFreeze.lastSkipped': {
+              commitSha: newSha,
+              branch,
+              at: new Date(),
+              deliveryId: deliveryId ? String(deliveryId).slice(0, 100) : null,
+              blockedBy: result.code,
+            },
+          },
+        },
+      );
+      logger.info('Webhook: automatic deployment skipped by lifecycle policy', {
+        projectId: project._id.toString(),
+        commitSha: newSha.slice(0, 7),
+        code: result.code,
+      });
+      return;
     }
 
     if (!result.success) {
@@ -418,7 +465,7 @@ export async function handleGithubWebhook(req, res, deps = defaultWebhookDeps) {
   // Process asynchronously so we don't hold the response
   try {
     if (event === 'push') {
-      await handlePushEvent(payload, correlationId);
+      await handlePushEvent(payload, correlationId, undefined, { deliveryId });
     } else if (event === 'installation') {
       await handleInstallationEvent(payload);
     } else if (event === 'installation_repositories') {
