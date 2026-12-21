@@ -1,0 +1,9 @@
+# Phase 0: Repository audit
+
+Inspect current main and working tree; record commit SHA, branch, existing changes and test baseline. Do not discard owner work. Read README, docs/PLATFORM_ARCHITECTURE.md, docs/USER_GUIDE.md, docs/PRIORITIES.md, operations runbooks, deployment readiness documents and relevant ADRs. Current docs describe Docker releases, Nginx helper, systemd web/worker identities, MongoDB and Redis/BullMQ; verify code and deployed version rather than assuming docs are accurate.
+
+Map actual paths/symbols for project state and suspension, archived projects, roles, deployment admission (manual, GitHub App, hooks, approval, retry, rollback, scheduled or internal paths if present), queue producers/consumers, cancellation, locks, route activation, Docker restart policies, port allocation, capacity admission, image cleanup, retention, audit, notifications and UI. Inspect remote builder and pilot runtime contracts. Identify all paths that can start a container or activate a route, including recovery and boot. Check whether persistent storage is supported; do not introduce volumes just for this feature. Check existing systemwide freeze or suspension before adding another field.
+
+External reference reading (verify against current source/docs; no copying incompatible licensed code): https://github.com/coollabsio/coolify ; https://github.com/dokku/dokku ; https://dokku.com/docs/deployment/application-management/ ; https://coolify.io/docs/applications/deployments/automatic-deployments ; https://render.com/docs . Compare stop/start, deploy locking, cancellation, and retained releases. Document actual links, commit/version and differences.
+
+Deliver a gap matrix: requirement, existing implementation/path, reusable component, missing behavior, risk, proposed change and test. Record migration compatibility and baseline failures. Resolve naming against actual code. Proceed with independent safe work if an external environment is unavailable.
