@@ -25,7 +25,30 @@ export const JobType = Object.freeze({
   COLLECT_METRICS: 'COLLECT_METRICS',
   CHECK_INACTIVITY: 'CHECK_INACTIVITY',
   SEND_NOTIFICATION: 'SEND_NOTIFICATION',
+  // Lifecycle operations run on their own queue so a long build never delays a pause.
+  PAUSE_APPLICATION: 'PAUSE_APPLICATION',
+  RESUME_APPLICATION: 'RESUME_APPLICATION',
+  RESTART_APPLICATION: 'RESTART_APPLICATION',
+  RECONCILE_APPLICATION_STATE: 'RECONCILE_APPLICATION_STATE',
 });
+
+/** Job names carried by the lifecycle queue. */
+export const LIFECYCLE_JOB_TYPES = Object.freeze([
+  JobType.PAUSE_APPLICATION,
+  JobType.RESUME_APPLICATION,
+  JobType.RESTART_APPLICATION,
+  JobType.RECONCILE_APPLICATION_STATE,
+]);
+
+/**
+ * @typedef {BaseJobPayload & {
+ *   projectId: string;
+ *   operationId: string;
+ * }} LifecycleOperationPayload
+ *
+ * The queue carries stable ids only; the LifecycleOperation record holds the
+ * intent, fencing version and reason.
+ */
 
 /**
  * @typedef {Object} BaseJobPayload
@@ -168,6 +191,15 @@ export const JobRetryPolicy = Object.freeze({
   [JobType.CHECK_INACTIVITY]: { attempts: 2, backoff: { type: 'fixed', delay: 5000 } },
   [JobType.SEND_NOTIFICATION]: {
     attempts: 5,
+    backoff: { type: 'exponential', delay: 5000 },
+  },
+  // Lifecycle handlers are idempotent and fenced; the reconciler re-dispatches
+  // anything a crash leaves behind, so BullMQ retries stay short.
+  [JobType.PAUSE_APPLICATION]: { attempts: 3, backoff: { type: 'exponential', delay: 2000 } },
+  [JobType.RESUME_APPLICATION]: { attempts: 1, backoff: { type: 'fixed', delay: 0 } },
+  [JobType.RESTART_APPLICATION]: { attempts: 1, backoff: { type: 'fixed', delay: 0 } },
+  [JobType.RECONCILE_APPLICATION_STATE]: {
+    attempts: 2,
     backoff: { type: 'exponential', delay: 5000 },
   },
 });

@@ -52,9 +52,26 @@ describe('contracts — enums', () => {
 });
 
 describe('contracts — JobType', () => {
-  it('has all 15 job types', () => {
+  it('has all 19 job types', () => {
     const types = Object.values(JobType);
-    assert.equal(types.length, 15);
+    assert.equal(types.length, 19);
+  });
+
+  it('rejects a lifecycle payload without an operation id', () => {
+    assert.throws(
+      () => validateJobPayload(JobType.PAUSE_APPLICATION, { version: 1, projectId: 'p1' }),
+      JobPayloadValidationError,
+    );
+  });
+
+  it('accepts a lifecycle payload carrying stable ids', () => {
+    assert.doesNotThrow(() =>
+      validateJobPayload(JobType.RESUME_APPLICATION, {
+        version: 1,
+        projectId: 'p1',
+        operationId: 'op1',
+      }),
+    );
   });
 
   it('all job types are strings', () => {

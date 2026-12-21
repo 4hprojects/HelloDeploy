@@ -5,7 +5,7 @@ Implementation in progress on `feat/deployment-lifecycle-management`. Update aft
 | Phase | Status | Commit / evidence | Blockers / next step |
 |---|---|---|---|
 | 0 | PASS | `01_AUDIT_RESULT.md` | — |
-| 1 | NOT STARTED | — | — |
+| 1 | PASS | contracts `lifecycle.js`, `Project.lifecycle`/`deploymentFreeze`, `LifecycleOperation`, `lifecycle.service.js`, platform freeze setting, `LIFECYCLE_CONTROLS_ENABLED`; tests `tests/contracts/lifecycle-policy.test.js` (32), `tests/projects/lifecycle-service.test.js` (23), `tests/contracts.test.js` | — |
 | 2 | NOT STARTED | — | — |
 | 3 | NOT STARTED | — | — |
 | 4 | NOT STARTED | — | — |

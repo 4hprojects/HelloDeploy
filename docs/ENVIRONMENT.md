@@ -159,6 +159,14 @@ Upper bounds an admin quota override may set, so a typo can't give one app more 
 | ----------------------- | --------------- | ------- | ------------------------------------------------------------------------------ |
 | `AUTO_APPROVAL_ENABLED` | no              | `false` | When `true`, low-risk project submissions are approved without an admin review |
 
+### Deployment lifecycle controls
+
+| Variable                     | Required (prod) | Default | Purpose                                                                                                         |
+| ---------------------------- | --------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| `LIFECYCLE_CONTROLS_ENABLED` | no              | `false` | Web: shows Pause/Resume/Restart, Freeze Deployments, admin bulk controls and schedules. Worker: runs schedules. |
+
+Set it on both the web and worker units. With it off, the routes answer 404 and schedules do not run. Projects already paused or frozen stay that way: deployment admission and the worker's paused-state reconciliation do not depend on the flag.
+
 With the flag on, a submission that passes every readiness check and has no application-check warnings is approved on submit in two cases:
 
 - **The owner is trusted:** a Premium account, marked trusted by an admin on `/admin/users/:userId`, or already has an approved project.

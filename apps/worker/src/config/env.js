@@ -358,6 +358,9 @@ export const env = {
     optional('SOURCE_CACHE_DIR', '/var/lib/hellodeploy/source-cache').trim() || null,
   // Admin operations monitoring collector. On by default; turning it off stops
   // host and container sampling without affecting deployments.
+  // Runs lifecycle schedules. Paused-state enforcement and reconciliation run
+  // regardless, so turning this off never lets a paused app start again.
+  LIFECYCLE_CONTROLS_ENABLED: optional('LIFECYCLE_CONTROLS_ENABLED', 'false') === 'true',
   MONITORING_COLLECTOR_ENABLED: optional('MONITORING_COLLECTOR_ENABLED', 'true') !== 'false',
   RELEASE_METADATA_ROOT: optional('RELEASE_METADATA_ROOT', '/var/lib/hellodeploy/releases'),
   PROJECT_VOLUME_ROOT: optional('PROJECT_VOLUME_ROOT', '/var/lib/hellodeploy/projects'),
