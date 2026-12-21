@@ -8,6 +8,7 @@ import { AuditOutcome, ProjectRole } from '@hellodeploy/contracts';
 
 import { buildProjectNavigation } from '../../apps/web/src/config/project-navigation.js';
 import {
+  ACTIVITY_CATEGORIES,
   describeAction,
   describeDetails,
 } from '../../apps/web/src/services/audit-search.service.js';
@@ -47,6 +48,41 @@ describe('describeAction', () => {
 
   it('uses a written label where one exists', () => {
     assert.equal(describeAction('admin.project_suspended'), 'Project suspended by HelloDeploy');
+  });
+
+  it('reads a finished lifecycle operation as plain words', () => {
+    assert.equal(describeAction('project.lifecycle.pause.succeeded'), 'Pause finished');
+  });
+
+  it('reads a superseded lifecycle operation as replaced', () => {
+    assert.equal(
+      describeAction('project.lifecycle.resume.superseded'),
+      'Resume replaced by a newer request',
+    );
+  });
+
+  it('labels a deployment freeze', () => {
+    assert.equal(describeAction('project.deployments.frozen'), 'Deployments frozen');
+  });
+});
+
+describe('activity categories', () => {
+  it('files lifecycle events under pause, resume and freeze', () => {
+    assert.equal(
+      ACTIVITY_CATEGORIES.application.pattern.test('project.lifecycle.restart.failed'),
+      true,
+    );
+  });
+
+  it('keeps lifecycle events out of project settings', () => {
+    assert.equal(
+      ACTIVITY_CATEGORIES.project.pattern.test('project.lifecycle.pause.requested'),
+      false,
+    );
+  });
+
+  it('still files maintenance under project settings', () => {
+    assert.equal(ACTIVITY_CATEGORIES.project.pattern.test('project.maintenance_enabled'), true);
   });
 });
 

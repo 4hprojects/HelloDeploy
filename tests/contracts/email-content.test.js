@@ -35,6 +35,15 @@ const samplePayloads = {
     commitSha: 'abcdef1234',
     dashboardUrl: `${PLATFORM_URL}/d`,
   },
+  'lifecycle-failed': {
+    firstName: 'Ada',
+    projectName: 'App',
+    actionLabel: 'Resume',
+    actionVerb: 'resume',
+    failureMessage: 'The release did not pass its health check.',
+    stateNote: 'The app is still paused.',
+    projectUrl: `${PLATFORM_URL}/p`,
+  },
   'project-invite': invitePayload,
   'project-member-added': {
     firstName: 'Ada',

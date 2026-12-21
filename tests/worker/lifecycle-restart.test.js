@@ -3,7 +3,7 @@ import { describe, it, before, after, beforeEach } from 'node:test';
 
 process.env.NGINX_ENABLED = 'true';
 
-import { LifecycleOperation, Project } from '@hellodeploy/database';
+import { LifecycleOperation, Notification, Project, User } from '@hellodeploy/database';
 import {
   DesiredRuntimeState,
   LifecycleAction,
@@ -89,5 +89,50 @@ describe('restart application', () => {
       [operation.status, operation.error.code],
       [LifecycleOperationStatus.FAILED, LifecycleErrorCode.START_FAILED],
     );
+  });
+
+  describe('failure email', () => {
+    const failingRestart = {
+      restartContainer: async () => {
+        throw new Error('no such container');
+      },
+    };
+
+    function withOwner(preference) {
+      return async (project) => {
+        await User.create({
+          _id: project.ownerId,
+          firstName: 'Ada',
+          lastName: 'Owner',
+          email: 'owner@example.test',
+          passwordHash: 'x',
+        });
+        if (preference) {
+          await Project.updateOne(
+            { _id: project._id },
+            { $set: { notificationPreference: preference } },
+          );
+        }
+      };
+    }
+
+    it('queues a lifecycle-failed email to the owner', async () => {
+      const { project } = await restartOnce(failingRestart, withOwner());
+      const notification = await Notification.findOne({ projectId: project._id }).lean();
+      assert.deepEqual(
+        [notification.kind, notification.userId.toString()],
+        ['lifecycle-failed', project.ownerId.toString()],
+      );
+    });
+
+    it('sends nothing when the owner turned project email off', async () => {
+      const { project } = await restartOnce(failingRestart, withOwner('NONE'));
+      assert.equal(await Notification.countDocuments({ projectId: project._id }), 0);
+    });
+
+    it('sends nothing for a successful restart', async () => {
+      const { project } = await restartOnce({}, withOwner());
+      assert.equal(await Notification.countDocuments({ projectId: project._id }), 0);
+    });
   });
 });
