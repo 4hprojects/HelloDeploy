@@ -1,0 +1,171 @@
+<%
+  const lc = lifecycleView;
+  const isOwner = membership.role === 'OWNER';
+  const canRestartRole = isOwner || membership.role === 'MAINTAINER';
+  const stateCopy = {
+    NOT_DEPLOYED: { label: 'Not deployed', badge: 'neutral', text: 'There is no live release yet.' },
+    RUNNING: { label: 'Running', badge: 'healthy', text: 'The app is serving visitors.' },
+    PAUSING: { label: 'Pausing', badge: 'pending', text: 'Visitors are being switched to the paused page.' },
+    PAUSED: { label: 'Paused', badge: 'stopped', text: 'Visitors see a "temporarily unavailable" page. The app is stopped and does not use a running-app slot.' },
+    RESUMING: { label: 'Resuming', badge: 'pending', text: 'Visitors keep seeing the paused page until the app passes its health check.' },
+    RESTARTING: { label: 'Restarting', badge: 'pending', text: 'The app may be briefly unavailable.' },
+    UNHEALTHY: { label: 'Needs attention', badge: 'failed', text: 'The app is not responding as expected. Restart it, or deploy again.' },
+    SUSPENDED: { label: 'Suspended', badge: 'suspended', text: 'An administrator suspended this project.' },
+    ARCHIVED: { label: 'Archived', badge: 'archived', text: 'Archived projects are read-only.' },
+  };
+  const current = stateCopy[lc.state] || { label: lc.state, badge: 'neutral', text: '' };
+  const actionLabels = { PAUSE: 'Pause', RESUME: 'Resume', RESTART: 'Restart', FREEZE: 'Freeze deployments', UNFREEZE: 'Unfreeze deployments', RECONCILE: 'Automatic check' };
+  const statusLabels = { ACCEPTED: 'Waiting', RUNNING: 'In progress', SUCCEEDED: 'Done', FAILED: 'Failed', CANCELLED: 'Cancelled', SUPERSEDED: 'Replaced' };
+  const fmt = (date) => date ? new Date(date).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '';
+  const pending = lc.pendingOperation;
+  const showResume = lc.state === 'PAUSED' || (lc.state === 'PAUSING' && !pending);
+  const releaseMissing = lc.availability.resume.code === 'RELEASE_MISSING';
+%>
+<section class="card mt-6" id="application-lifecycle" aria-labelledby="application-lifecycle-title"
+  data-lifecycle-status-url="/projects/<%= project.slug %>/lifecycle"
+  data-lifecycle-pending="<%= pending ? 'true' : 'false' %>">
+  <div class="card__body">
+    <div class="lifecycle-card__header">
+      <h2 class="card__title" id="application-lifecycle-title">Application</h2>
+      <span class="status-badge status-badge--<%= current.badge %>"><%= current.label %></span>
+    </div>
+    <p class="text-sm text-muted mt-2"><%= current.text %></p>
+
+    <p class="text-sm mt-2" data-lifecycle-live role="status" aria-live="polite"><% if (pending) { %><%= actionLabels[pending.action] || pending.action %> in progress. This page updates when it finishes.<% } %></p>
+
+    <% if (lc.state === 'PAUSED' && lc.pause.at) { %>
+    <p class="text-sm mt-2">Paused <%= fmt(lc.pause.at) %><% if (lc.pause.source === 'ADMIN') { %> by an administrator<% } else if (lc.pause.source === 'SCHEDULE') { %> by a schedule<% } %>.<% if (lc.pause.reason) { %> Reason: <%= lc.pause.reason %><% } %></p>
+    <% } %>
+
+    <% if (lc.lastFailedOperation && !pending) { %>
+    <div class="flash flash--error mt-4" role="alert">
+      <span><strong><%= actionLabels[lc.lastFailedOperation.action] || lc.lastFailedOperation.action %> failed.</strong> <%= lc.lastFailedOperation.error?.message || 'The operation did not finish.' %></span>
+    </div>
+    <% } %>
+
+    <% if (lc.state !== 'ARCHIVED' && lc.state !== 'NOT_DEPLOYED') { %>
+    <div class="lifecycle-card__actions mt-4">
+      <% if (canRestartRole && lc.state !== 'PAUSED' && lc.state !== 'PAUSING') { %>
+      <form method="POST" action="/projects/<%= project.slug %>/lifecycle/restart"
+        data-confirm="Restart the app? It stops and starts again in place, so visitors may see errors for a few seconds. Your code and settings do not change."
+        data-confirm-title="Restart application" data-confirm-accept-label="Restart"
+        data-confirm-pending-label="Restarting..." data-confirm-variant="warning">
+        <%- include('csrf-field') %>
+        <button type="submit" class="button button--secondary"
+          <% if (!lc.availability.restart.allowed) { %>disabled aria-describedby="lifecycle-restart-reason"<% } %>>Restart</button>
+        <% if (!lc.availability.restart.allowed) { %><p class="text-sm text-muted" id="lifecycle-restart-reason"><%= lc.availability.restart.reason %></p><% } %>
+      </form>
+      <% } %>
+
+      <% if (isOwner && !showResume) { %>
+      <form method="POST" action="/projects/<%= project.slug %>/lifecycle/pause"
+        data-confirm="Pause the app? Visitors will see a &quot;temporarily unavailable&quot; page and the app will stop. Queued deployments that have not gone live are cancelled. Your release, settings, domains and data are kept, and you can resume at any time."
+        data-confirm-title="Pause application" data-confirm-accept-label="Pause app"
+        data-confirm-pending-label="Pausing..." data-confirm-variant="warning">
+        <%- include('csrf-field') %>
+        <div class="form-group mb-2">
+          <label class="form-label" for="lifecycle-pause-reason">Reason <span class="text-muted">(optional, kept in history, never shown to visitors)</span></label>
+          <input id="lifecycle-pause-reason" name="reason" class="form-input" maxlength="300" autocomplete="off">
+        </div>
+        <button type="submit" class="button button--warning"
+          <% if (!lc.availability.pause.allowed) { %>disabled aria-describedby="lifecycle-pause-reason-text"<% } %>>Pause app</button>
+        <% if (!lc.availability.pause.allowed) { %><p class="text-sm text-muted" id="lifecycle-pause-reason-text"><%= lc.availability.pause.reason %></p><% } %>
+      </form>
+      <% } %>
+
+      <% if (isOwner && showResume) { %>
+      <form method="POST" action="/projects/<%= project.slug %>/lifecycle/resume"
+        data-confirm="Resume the app? It starts again with your current environment variables and goes live only after it passes a health check. Until then visitors keep seeing the paused page."
+        data-confirm-title="Resume application" data-confirm-accept-label="Resume app"
+        data-confirm-pending-label="Resuming..." data-confirm-variant="success">
+        <%- include('csrf-field') %>
+        <fieldset class="form-group mb-2">
+          <legend class="form-label">Resume with</legend>
+          <label class="form-radio"><input type="radio" name="resumeMode" value="RETAINED" <%= releaseMissing ? 'disabled' : 'checked' %>>
+            The paused release<% if (lc.activeDeployment) { %> (#<%= lc.activeDeployment.sequenceNumber %><% if (lc.activeDeployment.commitSha) { %>, <%= lc.activeDeployment.commitSha.slice(0, 7) %><% } %>)<% } %> — fastest, no build</label>
+          <label class="form-radio"><input type="radio" name="resumeMode" value="LATEST_COMMIT" <%= releaseMissing ? 'checked' : '' %>>
+            The latest commit — runs a normal deployment</label>
+          <% if (lc.activeDeployment?.commitSha) { %>
+          <label class="form-radio"><input type="radio" name="resumeMode" value="REBUILD">
+            Rebuild the paused release's commit — if its image was removed</label>
+          <% } %>
+        </fieldset>
+        <% const resumeBlocked = !lc.availability.resume.allowed && !releaseMissing; %>
+        <button type="submit" class="button button--success"
+          <% if (resumeBlocked) { %>disabled aria-describedby="lifecycle-resume-reason"<% } %>>Resume app</button>
+        <% if (resumeBlocked || releaseMissing) { %><p class="text-sm text-muted" id="lifecycle-resume-reason"><%= lc.availability.resume.reason %></p><% } %>
+      </form>
+      <% } %>
+    </div>
+    <% } %>
+
+    <% if (lc.recentOperations.length) { %>
+    <h3 class="text-sm mt-6 mb-2">Recent activity</h3>
+    <ul class="lifecycle-history text-sm">
+      <% lc.recentOperations.forEach((op) => { %>
+      <li><%= actionLabels[op.action] || op.action %> — <%= statusLabels[op.status] || op.status %> <span class="text-muted"><%= fmt(op.createdAt) %></span></li>
+      <% }) %>
+    </ul>
+    <a class="text-sm" href="/projects/<%= project.slug %>/lifecycle/history">Full application history</a>
+    <% } %>
+  </div>
+</section>
+
+<% if (lc.state !== 'ARCHIVED') { %>
+<details class="project-details-disclosure mt-6" id="deployment-freeze" <%= lc.isFrozen || lc.skippedCommit ? 'open' : '' %>>
+  <summary>
+    <span>
+      <strong>Deployment freeze</strong>
+      <span class="text-sm text-muted"><%= lc.isFrozen ? 'New deployments are blocked. The live app keeps running.' : 'Block new deployments without stopping the live app.' %></span>
+    </span>
+    <span class="status-badge status-badge--<%= lc.isFrozen ? 'warning' : 'healthy' %>"><%= lc.isFrozen ? 'Frozen' : 'Off' %></span>
+  </summary>
+  <div class="project-details-disclosure__body">
+    <% if (lc.platformFreeze?.enabled) { %>
+    <p class="text-sm mb-4"><strong>All deployments on the platform are frozen by an administrator.</strong> Your live app keeps running.</p>
+    <% } else if (!lc.platformFreezeKnown) { %>
+    <p class="text-sm mb-4 text-muted">The platform-wide freeze status is unknown right now.</p>
+    <% } %>
+    <% if (lc.skippedCommit) { %>
+    <p class="text-sm mb-4">A push to <code><%= lc.skippedCommit.branch %></code> (<code><%= lc.skippedCommit.commitSha.slice(0, 7) %></code>) was not deployed at <%= fmt(lc.skippedCommit.at) %> because deployments were blocked. It will not deploy by itself; deploy it from the Deployments page when ready.</p>
+    <% } %>
+    <% if (lc.isFrozen) { %>
+    <p class="text-sm mb-4">Frozen <%= fmt(lc.freeze.at) %><% if (lc.freeze.expiresAt) { %>, lifts automatically <%= fmt(lc.freeze.expiresAt) %><% } else { %> until you unfreeze<% } %>.<% if (lc.freeze.reason) { %> Reason: <%= lc.freeze.reason %><% } %></p>
+    <% if (isOwner) { %>
+    <form method="POST" action="/projects/<%= project.slug %>/deployments/unfreeze"
+      data-confirm="Unfreeze deployments? Pushes that were skipped while frozen are not deployed automatically."
+      data-confirm-title="Unfreeze deployments" data-confirm-accept-label="Unfreeze"
+      data-confirm-pending-label="Unfreezing..." data-confirm-variant="success">
+      <%- include('csrf-field') %>
+      <input type="hidden" name="expectedVersion" value="<%= lc.freeze.version ?? 0 %>">
+      <button type="submit" class="button button--success">Unfreeze deployments</button>
+    </form>
+    <% } %>
+    <% } else if (isOwner) { %>
+    <form method="POST" action="/projects/<%= project.slug %>/deployments/freeze"
+      data-confirm="Freeze deployments? Manual deploys, retries, rollbacks, GitHub pushes and the deploy hook are refused, and deployments that have not gone live are cancelled. The live app keeps running."
+      data-confirm-title="Freeze deployments" data-confirm-accept-label="Freeze"
+      data-confirm-pending-label="Freezing..." data-confirm-variant="warning">
+      <%- include('csrf-field') %>
+      <input type="hidden" name="expectedVersion" value="<%= lc.freeze?.version ?? 0 %>">
+      <div class="form-group mb-2">
+        <label class="form-label" for="freeze-reason">Reason <span class="text-muted">(optional)</span></label>
+        <input id="freeze-reason" name="reason" class="form-input" maxlength="300" autocomplete="off">
+      </div>
+      <div class="form-group mb-4">
+        <label class="form-label" for="freeze-duration">Lift automatically</label>
+        <select id="freeze-duration" name="expiresInHours" class="form-select">
+          <option value="">Never — I will unfreeze</option>
+          <option value="1">After 1 hour</option>
+          <option value="4">After 4 hours</option>
+          <option value="24">After 1 day</option>
+          <option value="72">After 3 days</option>
+          <option value="168">After 7 days</option>
+        </select>
+      </div>
+      <button type="submit" class="button button--warning">Freeze deployments</button>
+    </form>
+    <% } %>
+  </div>
+</details>
+<% } %>

@@ -26,6 +26,7 @@ import {
   submitForReview,
   checkSlugAvailability,
 } from '../services/project.service.js';
+import { getLifecycleView } from '../services/lifecycle.service.js';
 import {
   validateCreateProject,
   validateUpdateProject,
@@ -118,9 +119,13 @@ async function renderProjectOverview(req, res, extras = {}) {
       appUrl,
     },
     domains,
+    lifecycleView,
   ] = await Promise.all([
     loadProjectOverviewState(project, req.membership.role),
     getProjectDomains(project._id),
+    env.LIFECYCLE_CONTROLS_ENABLED
+      ? getLifecycleView(project, { projectRole: req.membership.role })
+      : null,
   ]);
 
   res.render('pages/projects/show', {
@@ -137,6 +142,8 @@ async function renderProjectOverview(req, res, extras = {}) {
     activeDomain: domains.find((domain) => domain.status === 'ACTIVE') ?? null,
     approvalErrors: {},
     approvalValues: { purpose: latestApproval?.purpose ?? '' },
+    lifecycleView,
+    ...(lifecycleView ? { pageScripts: ['js/project-lifecycle.js'] } : {}),
     ...extras,
   });
 }

@@ -480,6 +480,31 @@ test('keyboard focus is visible and returns after confirmation modal', async ({ 
   await expect(cancel).toBeFocused();
 });
 
+test('application lifecycle controls are accessible and confirm before pausing', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto('/projects/northstar-notes');
+  const card = page.locator('#application-lifecycle');
+  await expect(card.getByRole('heading', { name: 'Application' })).toBeVisible();
+  const results = await new AxeBuilder({ page })
+    .include('#application-lifecycle')
+    .include('#deployment-freeze')
+    .analyze();
+  expect(
+    results.violations.filter((violation) => ['critical', 'serious'].includes(violation.impact)),
+  ).toEqual([]);
+
+  const pause = card.getByRole('button', { name: 'Pause app' });
+  await pause.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Pause application' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(pause).toBeFocused();
+});
+
 test('deployment history labels only the active release as live', async ({ page }) => {
   await signIn(page);
   await page.goto('/projects/northstar-notes/deployments');
