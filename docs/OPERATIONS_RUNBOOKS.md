@@ -305,6 +305,22 @@ One-time setup that lets owners connect a custom domain themselves: they point o
 
 Domains connected with a tunnel before this change keep working. Migrate them one at a time: register the hostname (Get my DNS record), switch the owner's CNAME to `customers.hellodeploy.online`, confirm Live, then retire the per-domain connector.
 
+## Application lifecycle (pause, resume, restart, freeze)
+
+Feature flag: `LIFECYCLE_CONTROLS_ENABLED` (web and worker, default `false`). Off hides every control and answers 404 on the endpoints, and stops schedules. **Enforcement does not depend on the flag**: the worker keeps paused projects stopped and refuses deployments for paused or frozen projects either way.
+
+How it works: the web writes a `lifecycle_operations` record and a fenced update on `Project.lifecycle` (version number), then queues the job on the separate `lifecycle` BullMQ queue. The worker reconciles every minute: it re-dispatches operations Redis lost, fails operations after 3 attempts, stops any container that came back for a paused project (for example after a reboot, because containers run `--restart unless-stopped`), clears stale capacity reservations and expires timed freezes. It never starts a container.
+
+- **Stuck operation** (overview shows "in progress" for minutes): check the worker unit and `lifecycle` queue in Redis. The reconciler retries ACCEPTED records after 60 s and RUNNING records with no heartbeat for 10 min, up to 3 attempts, then marks them FAILED and clears the project's pending marker. Inspect with `db.lifecycle_operations.find({ status: { $in: ['ACCEPTED','RUNNING'] } }).sort({ updatedAt: 1 })`. Do not delete records by hand.
+- **Resume fails with RELEASE_MISSING**: the retained image is gone. Ask the owner to resume with "Rebuild the paused release's commit" or the latest commit. Retention pins the paused release, so this means the image was removed outside HelloDeploy.
+- **Resume fails with CAPACITY_UNAVAILABLE**: the owner is at `maxRunningApps`, or host memory headroom (from the monitoring snapshot) is below the reserve. Raise the quota or free memory; unknown host memory does not block.
+- **After a reboot or Docker update**: do not `docker start` a container whose project is paused (`db.projects.find({ 'lifecycle.desiredState': 'PAUSED' }, { slug: 1 })`); the reconciler stops it again within a minute. The paused page is served by nginx, not the container.
+- **Platform-wide freeze**: Super Admin, `/admin/server` > Platform Deployment Freeze. Running apps keep running; queued deployments are refused at the worker. If the setting cannot be read, the worker refuses deployments (fails closed).
+- **Bulk pause/resume**: `/admin/projects`, select up to 50 projects, give a reason (owners see it) and confirm; each project gets its own result.
+- **Monitoring**: a paused app shows as _Stopped (Paused)_, not as an outage.
+
+Rolling back this feature: first set `LIFECYCLE_CONTROLS_ENABLED=false` and decide what to do with paused projects (resume them, or tell their owners). A worker from before this feature does not know about pauses and would deploy or restart them. The new collections (`lifecycle_operations`, `lifecycle_schedules`) and the new project fields are ignored by older code and can stay.
+
 ## Admin operations monitoring
 
 The `/admin` overview reads one sanitized snapshot that the **worker** publishes; the web process

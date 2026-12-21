@@ -390,7 +390,19 @@ Owners can temporarily show visitors a maintenance page instead of the running a
 2. Expand **Maintenance mode** and optionally enter a custom message.
 3. Select **Enable Maintenance**.
 
-Visitors receive a 503 maintenance page. The running container is not stopped, so disabling maintenance instantly restores traffic — no redeploy needed.
+Visitors receive a 503 maintenance page. The running container is not stopped, so disabling maintenance instantly restores traffic — no redeploy needed. If the app is paused, visitors keep seeing the paused page either way; resuming applies whichever maintenance setting is current.
+
+## Pause, Resume, Restart, and Freeze
+
+These controls appear in the **Application** card on the project overview once the operator turns them on (`LIFECYCLE_CONTROLS_ENABLED`). Every action asks you to confirm first, and a disabled button says why it is unavailable.
+
+- **Pause** (Owner): visitors on your subdomain and your custom domains see a "temporarily unavailable" page (HTTP 503, never cached), then the app stops. Your release, settings, environment variables, domains and history are kept, and a paused app does not use a running-app slot. Deployments that have not gone live yet are cancelled, and pushes while paused are recorded but not deployed. You can add a reason; it appears in your history, never to visitors.
+- **Resume** (Owner): choose the paused release (fastest, no build), the latest commit (a normal deployment), or a rebuild of the paused release's commit if its image was removed. The app goes live only after it passes its health check; until then visitors keep seeing the paused page, and a failure leaves it paused. Resume uses your **current** environment variables. It can be refused when you are at your running-app limit or the host is short of memory.
+- **Restart** (Owner or Maintainer): restarts the live app in place and health-checks it. Visitors may see errors for a few seconds. Restart is not available while paused.
+- **Freeze deployments** (Owner): blocks manual deploys, retries, rollbacks, GitHub pushes and the deploy hook while the live app keeps running. You can lift it yourself or choose to lift it automatically after a set time. Pushes skipped while frozen are shown on the overview and are never deployed automatically; deploy the commit you want after unfreezing. In an emergency an Owner can still roll back through their own freeze by giving a reason.
+- **Schedule** (Owner): pause or resume once on a date, or on chosen weekdays, at a local time in any timezone. A time that does not exist on a daylight-saving change runs when the clock jumps past it; a time that happens twice runs the first time. After downtime only the latest missed run happens. A scheduled run is checked like a manual one, and pausing or resuming by hand cancels one-time schedules.
+
+An administrator can also pause or resume your app; the overview says so. If your project is suspended, only an administrator can lift that, and your own pause stays in place when they do. The full record is under **Full application history** on the card, and on the **Activity** page under _Pause, resume and freeze_. If a pause, resume or restart fails, the owner gets an email unless project email is turned off.
 
 ## Archive or Delete a Project
 
