@@ -686,3 +686,167 @@ export function countPendingOperations() {
     status: { $in: PENDING_LIFECYCLE_OPERATION_STATUSES },
   });
 }
+
+const BULK_ACTIONS = new Set([LifecycleAction.PAUSE, LifecycleAction.RESUME]);
+export const BULK_LIFECYCLE_LIMIT = 50;
+const BULK_CONCURRENCY = 4;
+
+/**
+ * Pause or resume an explicit list of projects as a platform administrator.
+ * Each project goes through the same request path as a single action, so
+ * archived, suspended or already-paused projects are refused per project and
+ * reported, never skipped silently. A failure on one project never stops the
+ * rest.
+ *
+ * @param {{ projectIds: unknown, action: string, actor: { id: string },
+ *   reason?: string, correlationId?: string, sourceIp?: string }} params
+ * @returns {Promise<{ success: true, results: Array<{ projectId: string, name: string|null,
+ *   success: boolean, code: string|null, message: string }> }
+ *   | { success: false, code: string, error: string, status: number }>}
+ */
+export async function requestBulkLifecycleOperation(params, deps = defaultDeps) {
+  const { action, actor, correlationId = null, sourceIp } = params;
+  if (!BULK_ACTIONS.has(action)) {
+    return failure(LifecycleErrorCode.VALIDATION_FAILED, 'Bulk actions are pause and resume.');
+  }
+  const rawIds = Array.isArray(params.projectIds) ? params.projectIds : [params.projectIds];
+  const projectIds = [
+    ...new Set(rawIds.filter((id) => typeof id === 'string' && mongoose.isValidObjectId(id))),
+  ];
+  if (projectIds.length === 0) {
+    return failure(LifecycleErrorCode.VALIDATION_FAILED, 'Select at least one project.');
+  }
+  if (projectIds.length > BULK_LIFECYCLE_LIMIT) {
+    return failure(
+      LifecycleErrorCode.VALIDATION_FAILED,
+      `Select at most ${BULK_LIFECYCLE_LIMIT} projects at a time.`,
+    );
+  }
+  const reason = sanitizeLifecycleReason(params.reason);
+  if (!reason) {
+    return failure(
+      LifecycleErrorCode.VALIDATION_FAILED,
+      'Give a reason; owners see it in their history.',
+    );
+  }
+
+  const names = new Map(
+    (
+      await Project.find({ _id: { $in: projectIds } })
+        .select('name')
+        .lean()
+    ).map((p) => [p._id.toString(), p.name]),
+  );
+  const adminActor = { id: actor.id, isPlatformAdmin: true, source: LifecycleSource.ADMIN };
+  const results = new Array(projectIds.length);
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(BULK_CONCURRENCY, projectIds.length) },
+    async () => {
+      while (next < projectIds.length) {
+        const index = next;
+        next += 1;
+        const projectId = projectIds[index];
+        const name = names.get(projectId) ?? null;
+        if (!name) {
+          results[index] = {
+            projectId,
+            name,
+            success: false,
+            code: LifecycleErrorCode.INVALID_STATE,
+            message: 'Project not found.',
+          };
+          continue;
+        }
+        try {
+          const result = await requestLifecycleOperation(
+            { projectId, action, actor: adminActor, reason, correlationId, sourceIp },
+            deps,
+          );
+          results[index] = result.success
+            ? {
+                projectId,
+                name,
+                success: true,
+                code: null,
+                message: result.queued
+                  ? 'Requested.'
+                  : 'Saved; it starts when the worker reconnects.',
+              }
+            : { projectId, name, success: false, code: result.code, message: result.error };
+        } catch (error) {
+          logger.error('Bulk lifecycle request failed for a project', {
+            projectId,
+            action,
+            correlationId,
+            error: error.message,
+          });
+          results[index] = {
+            projectId,
+            name,
+            success: false,
+            code: LifecycleErrorCode.INVALID_STATE,
+            message: 'The request could not be recorded. Try this project again.',
+          };
+        }
+      }
+    },
+  );
+  await Promise.all(workers);
+
+  await writeAuditEvent({
+    action: `admin.projects.lifecycle.bulk_${action.toLowerCase()}`,
+    outcome: results.every((r) => r.success) ? AuditOutcome.SUCCESS : AuditOutcome.FAILURE,
+    actorId: actor.id,
+    targetType: 'project',
+    targetId: null,
+    sourceIp,
+    correlationId,
+    metadata: {
+      reason,
+      requested: results.length,
+      succeeded: results.filter((r) => r.success).length,
+      projectIds,
+    },
+  });
+  return { success: true, results };
+}
+
+/**
+ * Platform-wide lifecycle counts for the admin projects page. Each count is a
+ * cheap indexed query; a failed one shows as unknown instead of zero.
+ */
+export async function getLifecycleCounts() {
+  const notArchived = { status: { $ne: 'ARCHIVED' } };
+  const paused = { 'lifecycle.desiredState': DesiredRuntimeState.PAUSED };
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const queries = {
+    running: () =>
+      Project.countDocuments({
+        status: 'ACTIVE',
+        activeDeploymentId: { $ne: null },
+        'lifecycle.desiredState': { $ne: DesiredRuntimeState.PAUSED },
+      }),
+    paused: () => Project.countDocuments({ ...notArchived, ...paused }),
+    suspended: () => Project.countDocuments({ status: 'SUSPENDED' }),
+    notDeployed: () => Project.countDocuments({ ...notArchived, activeDeploymentId: null }),
+    frozen: () => Project.countDocuments({ ...notArchived, 'deploymentFreeze.enabled': true }),
+    pendingOperations: () => countPendingOperations(),
+    failedOperations: () =>
+      LifecycleOperation.countDocuments({
+        status: LifecycleOperationStatus.FAILED,
+        completedAt: { $gte: since },
+      }),
+  };
+  const entries = await Promise.all(
+    Object.entries(queries).map(async ([key, run]) => {
+      try {
+        return [key, await run()];
+      } catch (error) {
+        logger.warn('Lifecycle count unavailable', { key, error: error.message });
+        return [key, null];
+      }
+    }),
+  );
+  return Object.fromEntries(entries);
+}

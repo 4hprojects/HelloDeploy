@@ -20,6 +20,8 @@ import {
   getAdminProjects,
   postAdminSuspendProject,
   postAdminReactivateProject,
+  postAdminProjectLifecycle,
+  postAdminBulkLifecycle,
   getApprovalRequestsList,
   postReviewApprovalRequest,
   getAdminServer,
@@ -70,6 +72,7 @@ import {
   postSidebarPreference,
 } from '../../controllers/admin-ops.controller.js';
 import { validateObjectId } from '../../middleware/validate-object-id.js';
+import { requireLifecycleControls } from '../../controllers/lifecycle.controller.js';
 
 const router = Router();
 
@@ -141,6 +144,12 @@ router.post('/users/:userId/delete', requireSuperAdmin, postDeleteUser);
 router.get('/projects', getAdminProjects);
 router.post('/projects/:projectId/suspend', postAdminSuspendProject);
 router.post('/projects/:projectId/reactivate', postAdminReactivateProject);
+router.post('/projects/lifecycle/bulk', requireLifecycleControls, postAdminBulkLifecycle);
+router.post(
+  '/projects/:projectId/lifecycle/:action',
+  requireLifecycleControls,
+  postAdminProjectLifecycle,
+);
 
 router.get('/approval-requests', getApprovalRequestsList);
 router.post('/approval-requests/:requestId/review', postReviewApprovalRequest);

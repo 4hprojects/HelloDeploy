@@ -505,6 +505,16 @@ test('application lifecycle controls are accessible and confirm before pausing',
   await expect(pause).toBeFocused();
 });
 
+test('admin projects page lifecycle counts and bulk form pass axe', async ({ page }) => {
+  await signIn(page, 'admin@hellodeploy.test');
+  await page.goto('/admin/projects');
+  await expect(page.getByRole('button', { name: 'Run on selected' })).toBeVisible();
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(
+    results.violations.filter((violation) => ['critical', 'serious'].includes(violation.impact)),
+  ).toEqual([]);
+});
+
 test('deployment history labels only the active release as live', async ({ page }) => {
   await signIn(page);
   await page.goto('/projects/northstar-notes/deployments');

@@ -1,5 +1,11 @@
 import { asyncHandler } from '../utils/async-handler.js';
-import { ApprovalStatus } from '@hellodeploy/contracts';
+import {
+  ApprovalStatus,
+  LifecycleAction,
+  LifecycleSource,
+  isProjectFreezeActive,
+  resolveProjectRuntimeState,
+} from '@hellodeploy/contracts';
 import { AuditOutcome } from '@hellodeploy/contracts';
 import { writeAuditEvent } from '@hellodeploy/observability';
 import {
@@ -42,6 +48,12 @@ import {
 } from '../services/audit-search.service.js';
 import { getMaintenanceMode, setMaintenanceMode } from '../services/platform-settings.service.js';
 import { env } from '../config/env.js';
+import {
+  BULK_LIFECYCLE_LIMIT,
+  getLifecycleCounts,
+  requestBulkLifecycleOperation,
+  requestLifecycleOperation,
+} from '../services/lifecycle.service.js';
 import { PROVISIONAL_APPROVAL_DELAY_MS } from '../services/provisional-approval.service.js';
 import { validateSetQuota } from '../validators/admin.validator.js';
 import { getUxMetrics } from '../services/product-analytics.service.js';
@@ -531,17 +543,88 @@ export const postDeleteUser = asyncHandler(async (req, res) => {
 export const getAdminProjects = asyncHandler(async (req, res) => {
   const page = Math.max(1, parseInt(req.query.page) || 1);
   const { status, search } = req.query;
+  const lifecycleControlsEnabled = env.LIFECYCLE_CONTROLS_ENABLED;
+  const lifecycle =
+    lifecycleControlsEnabled && ['PAUSED', 'FROZEN'].includes(req.query.lifecycle)
+      ? req.query.lifecycle
+      : '';
 
-  const { projects, total, limit } = await getProjects({ page, status, search });
+  const [{ projects, total, limit }, lifecycleCounts] = await Promise.all([
+    getProjects({ page, status, search, lifecycle }),
+    lifecycleControlsEnabled ? getLifecycleCounts() : null,
+  ]);
 
   res.render('pages/admin/projects', {
     title: 'All Projects',
-    projects,
+    projects: projects.map((project) => ({
+      ...project,
+      runtimeState: resolveProjectRuntimeState(project),
+      isFrozen: isProjectFreezeActive(project),
+    })),
     total,
     page,
     limit,
     totalPages: Math.ceil(total / limit),
-    filters: { status: status ?? '', search: search ?? '' },
+    filters: { status: status ?? '', search: search ?? '', lifecycle },
+    lifecycleCounts,
+    bulkLimit: BULK_LIFECYCLE_LIMIT,
+  });
+});
+
+const ADMIN_LIFECYCLE_ACTIONS = Object.freeze({
+  pause: LifecycleAction.PAUSE,
+  resume: LifecycleAction.RESUME,
+});
+
+export const postAdminProjectLifecycle = asyncHandler(async (req, res) => {
+  const action = ADMIN_LIFECYCLE_ACTIONS[req.params.action];
+  if (!action) {
+    req.flash('error', 'Unknown action.');
+    return res.redirect('/admin/projects');
+  }
+  const result = await requestLifecycleOperation({
+    projectId: req.params.projectId,
+    action,
+    actor: { id: req.session.user.id, isPlatformAdmin: true, source: LifecycleSource.ADMIN },
+    reason: typeof req.body.reason === 'string' ? req.body.reason : null,
+    correlationId: req.correlationId,
+    sourceIp: req.ip,
+  });
+  if (!result.success) {
+    req.flash('error', result.error);
+  } else {
+    req.flash(
+      'success',
+      action === LifecycleAction.PAUSE
+        ? 'Pause requested. The owner sees that an administrator paused the app.'
+        : 'Resume requested. The app goes live after it passes its health check.',
+    );
+  }
+  return res.redirect('/admin/projects');
+});
+
+export const postAdminBulkLifecycle = asyncHandler(async (req, res) => {
+  const action = ADMIN_LIFECYCLE_ACTIONS[req.body.action];
+  if (req.body.confirm !== 'yes') {
+    req.flash('error', 'Tick the confirmation box to run a bulk action.');
+    return res.redirect('/admin/projects');
+  }
+  const result = await requestBulkLifecycleOperation({
+    projectIds: req.body.projectIds,
+    action,
+    actor: { id: req.session.user.id },
+    reason: req.body.reason,
+    correlationId: req.correlationId,
+    sourceIp: req.ip,
+  });
+  if (!result.success) {
+    req.flash('error', result.error);
+    return res.redirect('/admin/projects');
+  }
+  return res.render('pages/admin/lifecycle-bulk-result', {
+    title: 'Bulk action results',
+    action,
+    results: result.results,
   });
 });
 

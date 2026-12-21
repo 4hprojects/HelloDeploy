@@ -675,11 +675,16 @@ export async function deleteUserPermanently(
 
 // ─── Project management ───────────────────────────────────────────────────────
 
-export async function getProjects({ page = 1, limit = 20, status, search } = {}) {
+export async function getProjects({ page = 1, limit = 20, status, search, lifecycle } = {}) {
   const query = {};
   const safeStatus = allowlistedStatus(status, ProjectStatus);
   if (safeStatus) {
     query.status = { $eq: safeStatus };
+  }
+  if (lifecycle === 'PAUSED') {
+    query['lifecycle.desiredState'] = { $eq: 'PAUSED' };
+  } else if (lifecycle === 'FROZEN') {
+    query['deploymentFreeze.enabled'] = { $eq: true };
   }
   const safeSearch = normalizeAdminSearch(search);
   if (safeSearch) {
