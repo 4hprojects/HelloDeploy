@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it, before, after, beforeEach } from 'node:test';
 
 process.env.NGINX_ENABLED = 'true';
+// The failure email payload is encrypted at rest; tests must not depend on a local key.
+process.env.HELLODEPLOY_MASTER_KEY = Buffer.alloc(32).toString('base64');
 
 import { LifecycleOperation, Notification, Project, User } from '@hellodeploy/database';
 import {
