@@ -6,7 +6,7 @@ process.env.PLATFORM_DOMAIN = 'example.test';
 process.env.LIFECYCLE_CONTROLS_ENABLED = 'true';
 
 const { startTestDb, stopTestDb } = await import('../helpers/worker-db.js');
-const { LifecycleOperation, Project, ProjectMembership, User } =
+const { LifecycleOperation, LifecycleSchedule, Project, ProjectMembership, User } =
   await import('@hellodeploy/database');
 const { PlatformRole, ProjectRole, UserStatus, DesiredRuntimeState } =
   await import('@hellodeploy/contracts');
@@ -113,6 +113,7 @@ describe('project lifecycle routes', () => {
   beforeEach(async () => {
     env.LIFECYCLE_CONTROLS_ENABLED = true;
     await LifecycleOperation.deleteMany({});
+    await LifecycleSchedule.deleteMany({});
     await Project.updateOne(
       { _id: project._id },
       {
@@ -318,6 +319,99 @@ describe('project lifecycle routes', () => {
 
     it('shows a viewer no pause button', async () => {
       assert.equal((await pageHtml(sessions.viewer)).includes('/lifecycle/pause'), false);
+    });
+  });
+  describe('schedules', () => {
+    const weekly = { action: 'PAUSE', kind: 'RECURRING', timezone: 'UTC', localTime: '22:00' };
+
+    it('saves an owner schedule with 201', async () => {
+      const res = await post(sessions.owner, '/projects/lifecycle-app/lifecycle/schedules', {
+        ...weekly,
+        daysOfWeek: '5',
+      });
+      assert.equal(res.status, 201);
+    });
+
+    it('works out the next run when saving', async () => {
+      const res = await post(sessions.owner, '/projects/lifecycle-app/lifecycle/schedules', {
+        ...weekly,
+        daysOfWeek: '5',
+      });
+      const { schedule } = await res.json();
+      assert.equal(new Date(schedule.nextRunAt).getUTCDay(), 5);
+    });
+
+    it('refuses a maintainer schedule', async () => {
+      const res = await post(sessions.maintainer, '/projects/lifecycle-app/lifecycle/schedules', {
+        ...weekly,
+        daysOfWeek: '5',
+      });
+      assert.equal(res.status, 403);
+    });
+
+    it('answers 400 for an invalid timezone', async () => {
+      const res = await post(sessions.owner, '/projects/lifecycle-app/lifecycle/schedules', {
+        ...weekly,
+        timezone: 'Nowhere/Land',
+        daysOfWeek: '5',
+      });
+      assert.equal(res.status, 400);
+    });
+
+    it('cancels a one-time schedule when the owner pauses by hand', async () => {
+      const created = await post(sessions.owner, '/projects/lifecycle-app/lifecycle/schedules', {
+        action: 'PAUSE',
+        kind: 'ONE_TIME',
+        timezone: 'UTC',
+        localTime: '08:00',
+        localDate: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10),
+      });
+      const { schedule } = await created.json();
+      await post(sessions.owner, '/projects/lifecycle-app/lifecycle/pause');
+      const fresh = await LifecycleSchedule.findById(schedule.id).lean();
+      assert.equal(fresh.enabled, false);
+    });
+
+    it('keeps a recurring schedule when the owner pauses by hand', async () => {
+      const created = await post(sessions.owner, '/projects/lifecycle-app/lifecycle/schedules', {
+        ...weekly,
+        daysOfWeek: '5',
+      });
+      const { schedule } = await created.json();
+      await post(sessions.owner, '/projects/lifecycle-app/lifecycle/pause');
+      const fresh = await LifecycleSchedule.findById(schedule.id).lean();
+      assert.equal(fresh.enabled, true);
+    });
+
+    it('removes a schedule', async () => {
+      const created = await post(sessions.owner, '/projects/lifecycle-app/lifecycle/schedules', {
+        ...weekly,
+        daysOfWeek: '5',
+      });
+      const { schedule } = await created.json();
+      await post(
+        sessions.owner,
+        `/projects/lifecycle-app/lifecycle/schedules/${schedule.id}/delete`,
+      );
+      assert.equal(await LifecycleSchedule.countDocuments(), 0);
+    });
+
+    it("will not remove another project's schedule", async () => {
+      const other = await LifecycleSchedule.create({
+        projectId: '64b0000000000000000000aa',
+        action: 'PAUSE',
+        kind: 'RECURRING',
+        timezone: 'UTC',
+        localTime: '09:00',
+        daysOfWeek: [1],
+        createdBy: '64b0000000000000000000bb',
+      });
+      await post(sessions.owner, `/projects/lifecycle-app/lifecycle/schedules/${other._id}/delete`);
+      assert.equal(await LifecycleSchedule.countDocuments({ _id: other._id }), 1);
+    });
+
+    it('shows the schedule section on the project page', async () => {
+      assert.match(await pageHtml(sessions.owner), /id="lifecycle-schedules"/);
     });
   });
 });

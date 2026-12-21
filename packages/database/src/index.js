@@ -3,6 +3,7 @@ export { User } from './models/user.model.js';
 export { AuditEvent, AUDIT_EVENT_RETENTION_SECONDS } from './models/audit-event.model.js';
 export { Project } from './models/project.model.js';
 export { LifecycleOperation } from './models/lifecycle-operation.model.js';
+export { LifecycleSchedule } from './models/lifecycle-schedule.model.js';
 export { ProjectMembership } from './models/project-membership.model.js';
 export { ProjectInvitation } from './models/project-invitation.model.js';
 export { ProjectTeardown } from './models/project-teardown.model.js';

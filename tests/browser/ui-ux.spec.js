@@ -490,6 +490,7 @@ test('application lifecycle controls are accessible and confirm before pausing',
   const results = await new AxeBuilder({ page })
     .include('#application-lifecycle')
     .include('#deployment-freeze')
+    .include('#lifecycle-schedules')
     .analyze();
   expect(
     results.violations.filter((violation) => ['critical', 'serious'].includes(violation.impact)),

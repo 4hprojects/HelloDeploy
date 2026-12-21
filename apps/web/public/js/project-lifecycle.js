@@ -5,6 +5,19 @@
 (function () {
   'use strict';
 
+  // Preselect the viewer's own timezone in the schedule form.
+  const timezoneSelect = document.querySelector('[data-default-timezone]');
+  if (timezoneSelect) {
+    try {
+      const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (own && timezoneSelect.querySelector(`option[value="${CSS.escape(own)}"]`)) {
+        timezoneSelect.value = own;
+      }
+    } catch {
+      // Keep the server default (UTC).
+    }
+  }
+
   const card = document.querySelector('[data-lifecycle-status-url]');
   if (!card) {
     return;

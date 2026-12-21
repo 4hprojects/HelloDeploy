@@ -427,6 +427,8 @@ const ACTION_LABELS = Object.freeze({
   'project.secrets_revealed': 'Secret values shown',
   'project.audit_exported': 'Activity exported',
   'secrets.decrypted': 'Secrets loaded for a deployment',
+  'project.lifecycle.schedule_created': 'Pause/resume schedule added',
+  'project.lifecycle.schedule_deleted': 'Pause/resume schedule removed',
   'project.deployments.frozen': 'Deployments frozen',
   'project.deployments.unfrozen': 'Deployments unfrozen',
   'deployment.freeze_override': 'Emergency rollback through a freeze',

@@ -30,6 +30,8 @@ import {
   postResumeQueue,
   postEnableMaintenance,
   postDisableMaintenance,
+  postPlatformFreezeDeployments,
+  postPlatformUnfreezeDeployments,
   getAdminAuditEvents,
   getAdminAuditExport,
   getAdminQuota,
@@ -169,6 +171,20 @@ router.post('/server/queue/pause', requireSuperAdmin, postPauseQueue);
 router.post('/server/queue/resume', requireSuperAdmin, postResumeQueue);
 router.post('/server/maintenance/enable', requireSuperAdmin, postEnableMaintenance);
 router.post('/server/maintenance/disable', requireSuperAdmin, postDisableMaintenance);
+// A platform-wide deployment freeze blocks every project's deploys, the same
+// class of impact as pausing the queue, so it is a Super Admin lever.
+router.post(
+  '/server/deployments/freeze',
+  requireSuperAdmin,
+  requireLifecycleControls,
+  postPlatformFreezeDeployments,
+);
+router.post(
+  '/server/deployments/unfreeze',
+  requireSuperAdmin,
+  requireLifecycleControls,
+  postPlatformUnfreezeDeployments,
+);
 
 // The on-demand build service. Viewing and the registry check are open to
 // administrators; anything that starts, stops or reconfigures it needs a super

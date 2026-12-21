@@ -93,6 +93,8 @@ import {
   postUnfreezeDeployments,
   getLifecycleStatus,
   getLifecycleHistory,
+  postCreateSchedule,
+  postDeleteSchedule,
 } from '../../controllers/lifecycle.controller.js';
 import { validateObjectId } from '../../middleware/validate-object-id.js';
 import { requireEditableProject } from '../../middleware/require-editable-project.js';
@@ -108,7 +110,7 @@ const detectionGuide = attachSetupGuide('detection');
 const environmentGuide = attachSetupGuide('environment');
 const deploymentsGuide = attachSetupGuide('deployments');
 
-for (const param of ['userId', 'deploymentId', 'domainId']) {
+for (const param of ['userId', 'deploymentId', 'domainId', 'scheduleId']) {
   router.param(param, validateObjectId);
 }
 
@@ -247,6 +249,11 @@ router.post(
 );
 router.post('/:slug/deployments/freeze', ...lifecycleWrite(ownerOnly, postFreezeDeployments));
 router.post('/:slug/deployments/unfreeze', ...lifecycleWrite(ownerOnly, postUnfreezeDeployments));
+router.post('/:slug/lifecycle/schedules', ...lifecycleWrite(ownerOnly, postCreateSchedule));
+router.post(
+  '/:slug/lifecycle/schedules/:scheduleId/delete',
+  ...lifecycleWrite(ownerOnly, postDeleteSchedule),
+);
 router.get('/:slug/lifecycle', requireAuth, requireLifecycleControls, anyRole, getLifecycleStatus);
 router.get(
   '/:slug/lifecycle/history',

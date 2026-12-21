@@ -1,5 +1,11 @@
 import mongoose from 'mongoose';
-import { Deployment, LifecycleOperation, Project, resolveUserQuota } from '@hellodeploy/database';
+import {
+  Deployment,
+  LifecycleOperation,
+  LifecycleSchedule,
+  Project,
+  resolveUserQuota,
+} from '@hellodeploy/database';
 import {
   AuditOutcome,
   DeploymentStatus,
@@ -10,8 +16,12 @@ import {
   LifecycleOperationStatus,
   LifecycleSource,
   PENDING_LIFECYCLE_OPERATION_STATUSES,
+  MAX_SCHEDULES_PER_PROJECT,
   RuntimeState,
+  ScheduleKind,
   getLifecycleActionAvailability,
+  nextScheduleRun,
+  normalizeScheduleInput,
   isProjectFreezeActive,
   sanitizeLifecycleReason,
 } from '@hellodeploy/contracts';
@@ -294,6 +304,14 @@ export async function requestLifecycleOperation(params, deps = defaultDeps) {
       fenceVersion,
     },
   });
+
+  // A person acting by hand overrides any one-time plan they made earlier.
+  if (source !== LifecycleSource.SCHEDULE && action !== LifecycleAction.RESTART) {
+    await LifecycleSchedule.updateMany(
+      { projectId: project._id, kind: ScheduleKind.ONE_TIME, enabled: true },
+      { $set: { enabled: false, nextRunAt: null } },
+    );
+  }
 
   if (resumeMode && resumeMode !== 'RETAINED') {
     return startDeploymentResume({ project, operation, resumeMode, params, deps });
@@ -624,18 +642,20 @@ export async function getLifecycleView(project, viewer, deps = defaultDeps) {
     role: viewer.projectRole ?? null,
     isPlatformAdmin: Boolean(viewer.isPlatformAdmin),
   });
-  const [pendingOperation, recentOperations, activeDeployment, platformFreeze] = await Promise.all([
-    project.lifecycle?.pendingOperationId
-      ? LifecycleOperation.findById(project.lifecycle.pendingOperationId).lean()
-      : null,
-    LifecycleOperation.find({ projectId: project._id }).sort({ createdAt: -1 }).limit(5).lean(),
-    project.activeDeploymentId
-      ? Deployment.findById(project.activeDeploymentId)
-          .select('sequenceNumber commitSha status activeContainerId completedAt')
-          .lean()
-      : null,
-    deps.getPlatformDeploymentFreeze().catch(() => null),
-  ]);
+  const [pendingOperation, recentOperations, activeDeployment, platformFreeze, schedules] =
+    await Promise.all([
+      project.lifecycle?.pendingOperationId
+        ? LifecycleOperation.findById(project.lifecycle.pendingOperationId).lean()
+        : null,
+      LifecycleOperation.find({ projectId: project._id }).sort({ createdAt: -1 }).limit(5).lean(),
+      project.activeDeploymentId
+        ? Deployment.findById(project.activeDeploymentId)
+            .select('sequenceNumber commitSha status activeContainerId completedAt')
+            .lean()
+        : null,
+      deps.getPlatformDeploymentFreeze().catch(() => null),
+      listLifecycleSchedules(project._id),
+    ]);
   const skipped = project.deploymentFreeze?.lastSkipped ?? null;
   // A skipped push already running (deployed explicitly since) is not news.
   const skippedCommit =
@@ -661,6 +681,7 @@ export async function getLifecycleView(project, viewer, deps = defaultDeps) {
     platformFreeze,
     // Unknown is shown as unknown, never as "not frozen".
     platformFreezeKnown: platformFreeze !== null,
+    schedules,
   };
 }
 
@@ -849,4 +870,101 @@ export async function getLifecycleCounts() {
     }),
   );
   return Object.fromEntries(entries);
+}
+
+/** A project's schedules, newest first. */
+export function listLifecycleSchedules(projectId) {
+  return LifecycleSchedule.find({ projectId }).sort({ createdAt: -1 }).lean();
+}
+
+/**
+ * Plan a pause or resume. Owners and platform administrators only, the same
+ * as the actions themselves; the run is checked against policy again when it
+ * fires.
+ */
+export async function createLifecycleSchedule(params, deps = defaultDeps) {
+  const { projectId, actor, input, correlationId = null, sourceIp } = params;
+  const project = await Project.findById(projectId).lean();
+  if (!project) {
+    return failure(LifecycleErrorCode.INVALID_STATE, 'Project not found.');
+  }
+  const isOwner = actor.projectRole === 'OWNER' || actor.isPlatformAdmin;
+  if (!isOwner) {
+    return failure(
+      LifecycleErrorCode.FORBIDDEN,
+      'Only the project owner or a platform administrator can do this.',
+    );
+  }
+  if (project.status === 'ARCHIVED') {
+    return failure(LifecycleErrorCode.ARCHIVED, 'Archived projects are read-only.');
+  }
+  const now = deps.now();
+  const { value, error } = normalizeScheduleInput(input, { now });
+  if (error) {
+    return failure(LifecycleErrorCode.VALIDATION_FAILED, error);
+  }
+  const count = await LifecycleSchedule.countDocuments({ projectId: project._id, enabled: true });
+  if (count >= MAX_SCHEDULES_PER_PROJECT) {
+    return failure(
+      LifecycleErrorCode.VALIDATION_FAILED,
+      `A project can have at most ${MAX_SCHEDULES_PER_PROJECT} active schedules.`,
+    );
+  }
+  const nextRunAt = nextScheduleRun(value, now.getTime());
+  const schedule = await LifecycleSchedule.create({
+    projectId: project._id,
+    ...value,
+    nextRunAt,
+    enabled: Boolean(nextRunAt),
+    createdBy: actor.id,
+  });
+  await writeAuditEvent({
+    action: 'project.lifecycle.schedule_created',
+    outcome: AuditOutcome.SUCCESS,
+    actorId: actor.id,
+    targetType: 'project',
+    targetId: project._id.toString(),
+    sourceIp,
+    correlationId,
+    metadata: {
+      scheduleId: schedule._id.toString(),
+      scheduleAction: value.action,
+      kind: value.kind,
+      timezone: value.timezone,
+      localTime: value.localTime,
+      daysOfWeek: value.daysOfWeek,
+      nextRunAt: nextRunAt?.toISOString() ?? null,
+    },
+  });
+  return { success: true, schedule: schedule.toObject() };
+}
+
+export async function deleteLifecycleSchedule(params) {
+  const { projectId, scheduleId, actor, correlationId = null, sourceIp } = params;
+  if (actor.projectRole !== 'OWNER' && !actor.isPlatformAdmin) {
+    return failure(
+      LifecycleErrorCode.FORBIDDEN,
+      'Only the project owner or a platform administrator can do this.',
+    );
+  }
+  if (!mongoose.isValidObjectId(scheduleId)) {
+    return failure(LifecycleErrorCode.VALIDATION_FAILED, 'Schedule not found.');
+  }
+  // Scoped to the project from the route, so another project's schedule id
+  // matches nothing.
+  const deleted = await LifecycleSchedule.findOneAndDelete({ _id: scheduleId, projectId }).lean();
+  if (!deleted) {
+    return failure(LifecycleErrorCode.VALIDATION_FAILED, 'Schedule not found.');
+  }
+  await writeAuditEvent({
+    action: 'project.lifecycle.schedule_deleted',
+    outcome: AuditOutcome.SUCCESS,
+    actorId: actor.id,
+    targetType: 'project',
+    targetId: projectId.toString(),
+    sourceIp,
+    correlationId,
+    metadata: { scheduleId: deleted._id.toString(), scheduleAction: deleted.action },
+  });
+  return { success: true };
 }

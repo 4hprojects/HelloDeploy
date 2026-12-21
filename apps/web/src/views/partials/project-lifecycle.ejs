@@ -169,3 +169,77 @@
   </div>
 </details>
 <% } %>
+
+<% if (lc.state !== 'ARCHIVED') { %>
+<%
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const activeSchedules = lc.schedules.filter((sc) => sc.enabled);
+  const timeZones = ['UTC', ...(typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone').filter((zone) => zone !== 'UTC') : [])];
+  const scheduleResult = { REQUESTED: 'ran', REFUSED: 'did not run' };
+%>
+<details class="project-details-disclosure mt-6" id="lifecycle-schedules" <%= activeSchedules.length ? 'open' : '' %>>
+  <summary>
+    <span>
+      <strong>Pause and resume schedule</strong>
+      <span class="text-sm text-muted"><%= activeSchedules.length ? `${activeSchedules.length} active` : 'Pause or resume the app automatically at set times.' %></span>
+    </span>
+  </summary>
+  <div class="project-details-disclosure__body">
+    <% if (lc.schedules.length) { %>
+    <ul class="lifecycle-history text-sm mb-4">
+      <% lc.schedules.forEach((sc) => { %>
+      <li>
+        <strong><%= sc.action === 'PAUSE' ? 'Pause' : 'Resume' %></strong>
+        <%= sc.kind === 'ONE_TIME' ? `on ${sc.localDate}` : `every ${sc.daysOfWeek.map((d) => dayNames[d]).join(', ')}` %>
+        at <%= sc.localTime %> (<%= sc.timezone %>)
+        <span class="text-muted">— <%= sc.enabled && sc.nextRunAt ? `next ${fmt(sc.nextRunAt)}` : 'finished or cancelled' %><% if (sc.lastResult) { %>; last run <%= scheduleResult[sc.lastResult.status] || sc.lastResult.status %><% if (sc.lastResult.message && sc.lastResult.status === 'REFUSED') { %>: <%= sc.lastResult.message %><% } %><% } %></span>
+        <% if (isOwner) { %>
+        <form method="POST" action="/projects/<%= project.slug %>/lifecycle/schedules/<%= sc._id %>/delete" class="d-inline"
+          data-confirm="Remove this schedule?" data-confirm-title="Remove schedule" data-confirm-accept-label="Remove">
+          <%- include('csrf-field') %>
+          <button type="submit" class="button button--ghost button--sm">Remove<span class="sr-only"> <%= sc.action === 'PAUSE' ? 'pause' : 'resume' %> schedule at <%= sc.localTime %></span></button>
+        </form>
+        <% } %>
+      </li>
+      <% }) %>
+    </ul>
+    <% } %>
+    <% if (isOwner) { %>
+    <form method="POST" action="/projects/<%= project.slug %>/lifecycle/schedules" class="lifecycle-schedule-form">
+      <%- include('csrf-field') %>
+      <p class="text-sm text-muted">A scheduled run is checked like a manual one: it does nothing if the app is suspended, already in that state, or busy. Pausing or resuming by hand cancels one-time schedules.</p>
+      <div class="form-group">
+        <label class="form-label" for="schedule-action">Action</label>
+        <select class="form-select" id="schedule-action" name="action">
+          <option value="PAUSE">Pause</option>
+          <option value="RESUME">Resume</option>
+        </select>
+      </div>
+      <fieldset class="form-group">
+        <legend class="form-label">Repeat</legend>
+        <label class="form-radio"><input type="radio" name="kind" value="RECURRING" checked> On these days</label>
+        <div class="lifecycle-days">
+          <% dayNames.forEach((name, index) => { %>
+          <label class="form-radio"><input type="checkbox" name="daysOfWeek" value="<%= index %>"> <%= name %></label>
+          <% }) %>
+        </div>
+        <label class="form-radio"><input type="radio" name="kind" value="ONE_TIME"> Once, on a date</label>
+        <label class="form-label" for="schedule-date">Date (for once)</label>
+        <input class="form-input" type="date" id="schedule-date" name="localDate">
+      </fieldset>
+      <div class="form-group">
+        <label class="form-label" for="schedule-time">Time (24-hour)</label>
+        <input class="form-input" type="time" id="schedule-time" name="localTime" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="schedule-timezone">Timezone</label>
+        <select class="form-select" id="schedule-timezone" name="timezone" data-default-timezone>
+          <% timeZones.forEach((zone) => { %><option value="<%= zone %>" <%= zone === 'UTC' ? 'selected' : '' %>><%= zone %></option><% }) %>
+        </select>
+      </div>
+      <button type="submit" class="button button--secondary">Add schedule</button>
+    </form>
+    <% } %>
+  </div>
+</details>
+<% } %>

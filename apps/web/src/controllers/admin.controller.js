@@ -46,7 +46,12 @@ import {
   searchAuditEvents,
   toActionLabel,
 } from '../services/audit-search.service.js';
-import { getMaintenanceMode, setMaintenanceMode } from '../services/platform-settings.service.js';
+import {
+  getMaintenanceMode,
+  setMaintenanceMode,
+  setPlatformDeploymentFreeze,
+} from '../services/platform-settings.service.js';
+import { readPlatformDeploymentFreeze } from '@hellodeploy/database';
 import { env } from '../config/env.js';
 import {
   BULK_LIFECYCLE_LIMIT,
@@ -69,16 +74,20 @@ export const loadAdminPendingCounts = asyncHandler(async (req, res, next) => {
 // ─── Server dashboard ──────────────────────────────────────────────────────────
 
 export const getAdminServer = asyncHandler(async (req, res) => {
-  const [server, maintenance, failedTeardowns] = await Promise.all([
+  const [server, maintenance, failedTeardowns, platformFreeze] = await Promise.all([
     collectServerStats(),
     getMaintenanceMode(),
     getFailedTeardowns(),
+    env.LIFECYCLE_CONTROLS_ENABLED
+      ? readPlatformDeploymentFreeze().catch(() => ({ unknown: true }))
+      : null,
   ]);
   res.render('pages/admin/server', {
     title: 'Server & Queue',
     server,
     maintenance,
     failedTeardowns,
+    platformFreeze,
   });
 });
 
@@ -131,6 +140,33 @@ export const postResumeQueue = asyncHandler(async (req, res) => {
   }
   res.redirect('/admin/server');
 });
+
+function handlePlatformFreeze(enabled) {
+  return asyncHandler(async (req, res) => {
+    const result = await setPlatformDeploymentFreeze({
+      enabled,
+      reason: req.body.reason,
+      adminId: req.session.user.id,
+      adminRole: req.session.user.platformRole,
+      sourceIp: req.ip,
+      correlationId: req.correlationId,
+    });
+    if (!result.success) {
+      req.flash('error', result.error);
+    } else {
+      req.flash(
+        'success',
+        enabled
+          ? 'All deployments are frozen. Running apps keep running; queued deployments are refused when they reach the worker.'
+          : 'Platform deployment freeze lifted. Skipped pushes are not replayed.',
+      );
+    }
+    res.redirect('/admin/server#platform-deployment-freeze');
+  });
+}
+
+export const postPlatformFreezeDeployments = handlePlatformFreeze(true);
+export const postPlatformUnfreezeDeployments = handlePlatformFreeze(false);
 
 export const postEnableMaintenance = asyncHandler(async (req, res) => {
   const result = await setMaintenanceMode({

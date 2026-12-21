@@ -38,6 +38,7 @@ import { handleCleanupReleases } from './jobs/cleanup-releases.job.js';
 import { createGracefulWorkerShutdown } from './lifecycle.js';
 import { processLifecycleJob } from './lifecycle/index.js';
 import { reconcileLifecycleState, LIFECYCLE_RECONCILE_INTERVAL_MS } from './lifecycle/reconcile.js';
+import { runDueSchedules } from './lifecycle/scheduler.js';
 import { handleSendNotification, sweepNotifications } from './jobs/send-notification.job.js';
 import { archiveDeploymentsForStudy } from './jobs/archive-study.job.js';
 import { archiveAuditEventsForStudy } from './jobs/archive-audit-study.job.js';
@@ -261,11 +262,23 @@ const runLifecycleReconcile = () =>
     .catch((err) =>
       logger.error('Worker: lifecycle reconciliation failed', { error: err.message }),
     );
-await runLifecycleReconcile();
-const lifecycleReconcileInterval = setInterval(
-  runLifecycleReconcile,
-  LIFECYCLE_RECONCILE_INTERVAL_MS,
-);
+// Schedules are a user feature, so unlike enforcement they only run while the
+// flag is on; switching it off stops new scheduled runs.
+const runLifecycleTick = async () => {
+  await runLifecycleReconcile();
+  if (!env.LIFECYCLE_CONTROLS_ENABLED) {
+    return;
+  }
+  await runDueSchedules()
+    .then((result) => {
+      if (result.ran + result.refused > 0) {
+        logger.info('Worker: lifecycle schedules ran', result);
+      }
+    })
+    .catch((err) => logger.error('Worker: lifecycle schedules failed', { error: err.message }));
+};
+await runLifecycleTick();
+const lifecycleReconcileInterval = setInterval(runLifecycleTick, LIFECYCLE_RECONCILE_INTERVAL_MS);
 lifecycleReconcileInterval.unref();
 const notificationWorker = createNotificationWorker(
   redis,

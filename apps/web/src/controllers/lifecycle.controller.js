@@ -3,6 +3,8 @@ import { LifecycleAction, LifecycleErrorCode } from '@hellodeploy/contracts';
 import { asyncHandler } from '../utils/async-handler.js';
 import { env } from '../config/env.js';
 import {
+  createLifecycleSchedule,
+  deleteLifecycleSchedule,
   getLifecycleView,
   listLifecycleOperations,
   requestLifecycleOperation,
@@ -151,6 +153,72 @@ function freezeExpiryFrom(body) {
 
 export const postFreezeDeployments = handleFreeze(true);
 export const postUnfreezeDeployments = handleFreeze(false);
+
+export const postCreateSchedule = asyncHandler(async (req, res) => {
+  const result = await createLifecycleSchedule({
+    projectId: req.project._id,
+    actor: actorFrom(req),
+    input: {
+      action: req.body.action,
+      kind: req.body.kind,
+      timezone: req.body.timezone,
+      localTime: req.body.localTime,
+      localDate: req.body.localDate,
+      daysOfWeek: req.body.daysOfWeek,
+    },
+    correlationId: req.correlationId,
+    sourceIp: req.ip,
+  });
+  if (!result.success) {
+    if (wantsJson(req)) {
+      return res
+        .status(result.status)
+        .json({ error: { code: result.code, message: result.error } });
+    }
+    req.flash('error', result.error);
+    return res.redirect(`${projectPath(req.project)}#lifecycle-schedules`);
+  }
+  if (wantsJson(req)) {
+    return res.status(201).json({ schedule: toPublicSchedule(result.schedule) });
+  }
+  req.flash('success', 'Schedule saved. It is checked again when it runs.');
+  return res.redirect(`${projectPath(req.project)}#lifecycle-schedules`);
+});
+
+export const postDeleteSchedule = asyncHandler(async (req, res) => {
+  const result = await deleteLifecycleSchedule({
+    projectId: req.project._id,
+    scheduleId: req.params.scheduleId,
+    actor: actorFrom(req),
+    correlationId: req.correlationId,
+    sourceIp: req.ip,
+  });
+  if (wantsJson(req)) {
+    return result.success
+      ? res.status(204).end()
+      : res.status(result.status).json({ error: { code: result.code, message: result.error } });
+  }
+  req.flash(
+    result.success ? 'success' : 'error',
+    result.success ? 'Schedule removed.' : result.error,
+  );
+  return res.redirect(`${projectPath(req.project)}#lifecycle-schedules`);
+});
+
+function toPublicSchedule(schedule) {
+  return {
+    id: schedule._id.toString(),
+    action: schedule.action,
+    kind: schedule.kind,
+    timezone: schedule.timezone,
+    localTime: schedule.localTime,
+    localDate: schedule.localDate,
+    daysOfWeek: schedule.daysOfWeek,
+    nextRunAt: schedule.nextRunAt,
+    enabled: schedule.enabled,
+    lastResult: schedule.lastResult ?? null,
+  };
+}
 
 /** JSON state for the project page's live status line. */
 export const getLifecycleStatus = asyncHandler(async (req, res) => {

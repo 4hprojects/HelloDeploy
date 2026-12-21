@@ -17,3 +17,4 @@ export * from './container-runtime.js';
 export * from './builder-control.js';
 export * from './monitoring.js';
 export * from './lifecycle.js';
+export * from './lifecycle-schedule.js';

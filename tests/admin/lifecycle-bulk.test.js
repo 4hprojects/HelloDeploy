@@ -6,7 +6,8 @@ process.env.PLATFORM_DOMAIN = 'example.test';
 process.env.LIFECYCLE_CONTROLS_ENABLED = 'true';
 
 const { startTestDb, stopTestDb } = await import('../helpers/worker-db.js');
-const { Deployment, LifecycleOperation, Project, User } = await import('@hellodeploy/database');
+const { Deployment, LifecycleOperation, PlatformSetting, Project, User } =
+  await import('@hellodeploy/database');
 const { LifecycleSource, PlatformRole, ProjectStatus, UserStatus } =
   await import('@hellodeploy/contracts');
 const { configureAuditService } = await import('@hellodeploy/observability');
@@ -94,6 +95,12 @@ describe('admin lifecycle bulk actions', () => {
         platformRole: PlatformRole.ADMIN,
       },
       { ...base, firstName: 'User', email: 'user@example.test', platformRole: PlatformRole.USER },
+      {
+        ...base,
+        firstName: 'Super',
+        email: 'super@example.test',
+        platformRole: PlatformRole.SUPER_ADMIN,
+      },
     ]);
     const app = createApp({ readinessCheck: async () => ({ ready: true }) });
     server = app.listen(0);
@@ -101,6 +108,7 @@ describe('admin lifecycle bulk actions', () => {
     server.appRef = app;
     sessions.admin = await signIn('admin@example.test');
     sessions.user = await signIn('user@example.test');
+    sessions.superAdmin = await signIn('super@example.test');
   });
 
   after(async () => {
@@ -115,6 +123,7 @@ describe('admin lifecycle bulk actions', () => {
       Project.deleteMany({}),
       Deployment.deleteMany({}),
       LifecycleOperation.deleteMany({}),
+      PlatformSetting.deleteMany({ key: 'deploymentFreeze' }),
     ]);
   });
 
@@ -265,6 +274,25 @@ describe('admin lifecycle bulk actions', () => {
         headers: { cookie: sessions.admin.cookie },
       });
       assert.equal((await res.text()).includes('Running One'), false);
+    });
+  });
+  describe('platform deployment freeze', () => {
+    it('lets a Super Admin freeze every deployment', async () => {
+      await post(sessions.superAdmin, '/admin/server/deployments/freeze', { reason: 'Incident' });
+      const setting = await PlatformSetting.findOne({ key: 'deploymentFreeze' }).lean();
+      assert.equal(setting.value.enabled, true);
+    });
+
+    it('refuses a platform freeze from a plain administrator', async () => {
+      const res = await post(sessions.admin, '/admin/server/deployments/freeze', {});
+      assert.equal(res.status, 403);
+    });
+
+    it('shows the freeze state on the server page', async () => {
+      const res = await fetch(`${baseUrl}/admin/server`, {
+        headers: { cookie: sessions.superAdmin.cookie },
+      });
+      assert.match(await res.text(), /Platform Deployment Freeze/);
     });
   });
 });

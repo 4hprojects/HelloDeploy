@@ -70,6 +70,49 @@
   </div>
 </div>
 
+<% if (locals.platformFreeze) { %>
+<!-- Platform deployment freeze -->
+<div class="card mb-6" id="platform-deployment-freeze">
+  <div class="card__header">
+    <h2 class="card__title">Platform Deployment Freeze</h2>
+    <span class="badge <%= platformFreeze.unknown ? 'badge--warning' : platformFreeze.enabled ? 'badge--warning' : 'badge--success' %>">
+      <%= platformFreeze.unknown ? 'Unknown' : platformFreeze.enabled ? 'Frozen' : 'Off' %>
+    </span>
+  </div>
+  <div class="card__body">
+    <p class="text-sm mb-4">Blocks new deployments, retries, rollbacks, GitHub pushes and deploy hooks for every project. Running apps, pause and resume keep working. If the setting cannot be read, the worker refuses deployments until it can.</p>
+    <% if (platformFreeze.unknown) { %>
+    <p class="text-sm mb-4">The freeze setting could not be read. Check the database connection.</p>
+    <% } else if (platformFreeze.enabled) { %>
+    <% if (platformFreeze.reason) { %><p class="text-muted text-sm mb-4">Reason: <%= platformFreeze.reason %></p><% } %>
+    <% if (locals.user?.platformRole === 'SUPER_ADMIN') { %>
+    <form method="POST" action="/admin/server/deployments/unfreeze"
+          data-confirm="Lift the platform deployment freeze? Pushes skipped while frozen are not replayed."
+          data-confirm-title="Lift platform freeze" data-confirm-accept-label="Lift Freeze"
+          data-confirm-pending-label="Lifting..." data-confirm-variant="success">
+      <%- include('../../partials/csrf-field') %>
+      <button type="submit" class="button button--success">Lift Freeze</button>
+    </form>
+    <% } %>
+    <% } else if (locals.user?.platformRole === 'SUPER_ADMIN') { %>
+    <form method="POST" action="/admin/server/deployments/freeze"
+          data-confirm="Freeze deployments for every project? Running apps keep running."
+          data-confirm-title="Freeze all deployments" data-confirm-accept-label="Freeze All"
+          data-confirm-pending-label="Freezing..." data-confirm-variant="warning">
+      <%- include('../../partials/csrf-field') %>
+      <div class="form-group mb-4">
+        <label class="form-label" for="platform-freeze-reason">Reason (audit only)</label>
+        <input id="platform-freeze-reason" name="reason" class="form-input" maxlength="300" autocomplete="off">
+      </div>
+      <button type="submit" class="button button--warning">Freeze All Deployments</button>
+    </form>
+    <% } else { %>
+    <p class="text-muted text-sm">Only a Super Admin can change this.</p>
+    <% } %>
+  </div>
+</div>
+<% } %>
+
 <!-- System stats -->
 <div class="stats-grid mb-6">
   <% if (server.cpu) { %>
