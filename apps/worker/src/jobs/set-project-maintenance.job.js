@@ -1,10 +1,19 @@
 import { Project, Deployment } from '@hellodeploy/database';
+import { isPauseRequested } from '@hellodeploy/contracts';
 import { logger } from '@hellodeploy/observability';
-import { generateServerBlock, generateMaintenanceBlock } from '../nginx/template.js';
-import { activateRoute } from '../nginx/helper-client.js';
+import { activateRoute, activateRoutes } from '../nginx/helper-client.js';
 import { isStreamingDeployment } from '../deployment/build-strategy.js';
-import { isReservedSubdomain, isValidSubdomainLabel } from '../nginx/reserved-subdomains.js';
+import { withProjectRouteLock } from '../nginx/project-route-lock.js';
+import {
+  applyRoutes,
+  buildAppRoutes,
+  buildMaintenanceRoutes,
+  findRoutableCustomDomains,
+  resolveProjectSubdomain,
+} from '../nginx/project-routes.js';
 import { env } from '../config/env.js';
+
+const defaultDeps = { activateRoute, activateRoutes };
 
 /**
  * SET_PROJECT_MAINTENANCE job handler.
@@ -14,9 +23,14 @@ import { env } from '../config/env.js';
  * static maintenance response, so re-enabling traffic is an instant route swap
  * back to the already-running container rather than a redeploy.
  *
+ * Every project hostname (platform subdomain and verified custom domains)
+ * changes together. A paused app keeps its paused page either way: pause sits
+ * above maintenance, and resume applies whichever maintenance setting is
+ * current when the app comes back.
+ *
  * Payload: { projectId, enabled, message }
  */
-export async function handleSetProjectMaintenance(job) {
+export async function handleSetProjectMaintenance(job, deps = defaultDeps) {
   const { projectId, enabled, message } = job.data;
 
   if (!env.NGINX_ENABLED) {
@@ -30,65 +44,58 @@ export async function handleSetProjectMaintenance(job) {
     return;
   }
 
-  const subdomain = project.platformSubdomain ?? project.slug;
-  if (!isValidSubdomainLabel(subdomain) || isReservedSubdomain(subdomain)) {
-    logger.warn('SetProjectMaintenance: invalid subdomain, skipping', { projectId, subdomain });
-    return;
-  }
+  await withProjectRouteLock(project._id, async () => {
+    const current = await Project.findById(projectId).lean();
+    if (isPauseRequested(current)) {
+      logger.info('SetProjectMaintenance: app is paused, paused route kept', { projectId });
+      return;
+    }
 
-  if (enabled) {
-    const maintenanceConfig = generateMaintenanceBlock({
+    const { subdomain, isUsable } = resolveProjectSubdomain(current);
+    if (!isUsable) {
+      logger.warn('SetProjectMaintenance: invalid subdomain, skipping', { projectId, subdomain });
+      return;
+    }
+    const customDomains = await findRoutableCustomDomains(current._id);
+
+    if (enabled) {
+      await applyRoutes(buildMaintenanceRoutes({ subdomain, customDomains, message }), deps);
+      logger.info('SetProjectMaintenance: maintenance enabled', { projectId, subdomain });
+      return;
+    }
+
+    // Disabling — restore the route to the currently active container, if any.
+    if (!current.activeDeploymentId) {
+      logger.info('SetProjectMaintenance: no active deployment to restore, route left as-is', {
+        projectId,
+      });
+      return;
+    }
+
+    const activeDeployment = await Deployment.findById(current.activeDeploymentId).lean();
+    if (!activeDeployment?.activeContainerId || !activeDeployment?.containerPort) {
+      logger.warn('SetProjectMaintenance: active deployment has no running container to restore', {
+        projectId,
+        deploymentId: current.activeDeploymentId?.toString(),
+      });
+      return;
+    }
+
+    await applyRoutes(
+      buildAppRoutes({
+        subdomain,
+        customDomains,
+        port: activeDeployment.containerPort,
+        deploymentId: activeDeployment._id.toString(),
+        isStreaming: isStreamingDeployment(activeDeployment),
+      }),
+      deps,
+    );
+
+    logger.info('SetProjectMaintenance: maintenance disabled, route restored', {
+      projectId,
       subdomain,
-      domain: env.DEPLOYMENT_DOMAIN,
-      message,
+      port: activeDeployment.containerPort,
     });
-
-    await activateRoute({
-      configDir: env.NGINX_HELLODEPLOY_CONFIG_DIR,
-      slug: subdomain,
-      configContent: maintenanceConfig,
-      nginxBinary: env.NGINX_BINARY_PATH,
-    });
-
-    logger.info('SetProjectMaintenance: maintenance enabled', { projectId, subdomain });
-    return;
-  }
-
-  // Disabling — restore the route to the currently active container, if any.
-  if (!project.activeDeploymentId) {
-    logger.info('SetProjectMaintenance: no active deployment to restore, route left as-is', {
-      projectId,
-    });
-    return;
-  }
-
-  const activeDeployment = await Deployment.findById(project.activeDeploymentId).lean();
-  if (!activeDeployment?.activeContainerId || !activeDeployment?.containerPort) {
-    logger.warn('SetProjectMaintenance: active deployment has no running container to restore', {
-      projectId,
-      deploymentId: project.activeDeploymentId?.toString(),
-    });
-    return;
-  }
-
-  const appConfig = generateServerBlock({
-    subdomain,
-    domain: env.DEPLOYMENT_DOMAIN,
-    port: activeDeployment.containerPort,
-    deploymentId: activeDeployment._id.toString(),
-    isStreaming: isStreamingDeployment(activeDeployment),
-  });
-
-  await activateRoute({
-    configDir: env.NGINX_HELLODEPLOY_CONFIG_DIR,
-    slug: subdomain,
-    configContent: appConfig,
-    nginxBinary: env.NGINX_BINARY_PATH,
-  });
-
-  logger.info('SetProjectMaintenance: maintenance disabled, route restored', {
-    projectId,
-    subdomain,
-    port: activeDeployment.containerPort,
   });
 }

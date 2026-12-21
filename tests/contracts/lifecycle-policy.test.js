@@ -241,3 +241,11 @@ describe('sanitizeLifecycleReason', () => {
     assert.equal(sanitizeLifecycleReason('   '), null);
   });
 });
+
+describe('retrying an unfinished pause', () => {
+  it('lets the owner pause again after a pause failed to route', () => {
+    const project = paused();
+    project.lifecycle.observedState = RuntimeState.RUNNING;
+    assert.equal(getLifecycleActionAvailability(project, owner).pause.allowed, true);
+  });
+});

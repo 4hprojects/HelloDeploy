@@ -44,6 +44,15 @@ const lifecycleOperationSchema = new Schema(
     // Resume only: the retained release it brings back.
     deploymentId: { type: Schema.Types.ObjectId, ref: 'Deployment', default: null },
     scheduleId: { type: Schema.Types.ObjectId, ref: 'LifecycleSchedule', default: null },
+    // Resume through a normal gated deployment (latest commit or another
+    // retained release) instead of restarting the retained release in place.
+    // The pipeline completes it on success; the reconciler fails it otherwise.
+    viaDeploymentId: { type: Schema.Types.ObjectId, ref: 'Deployment', default: null },
+    resumeMode: {
+      type: String,
+      enum: ['RETAINED', 'LATEST_COMMIT', 'RELEASE', null],
+      default: null,
+    },
     attempts: { type: Number, default: 0, min: 0 },
     dispatchedAt: { type: Date, default: null },
     startedAt: { type: Date, default: null },

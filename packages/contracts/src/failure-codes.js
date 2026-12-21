@@ -72,6 +72,28 @@ export const DEPLOYMENT_FAILURE_COPY = Object.freeze({
     action:
       "This is a problem on HelloDeploy's side, not in your app, and the version that was already live is still serving. Try deploying again, or contact support if it keeps happening.",
   },
+  PROJECT_PAUSED: {
+    message: 'The app was paused while this release was being published.',
+    action:
+      'Nothing was published and the app stays paused. Resume it, or choose "Resume with latest commit" to deploy and resume in one step.',
+  },
+  DEPLOYMENTS_FROZEN: {
+    message: 'Deployments were frozen while this release was being published.',
+    action:
+      'Nothing was published, and the version that was already live is still serving. Unfreeze deployments, then deploy again.',
+  },
+  PLATFORM_DEPLOYMENTS_FROZEN: {
+    message:
+      'An administrator froze deployments across HelloDeploy while this release was being published.',
+    action:
+      'Nothing was published, and the version that was already live is still serving. Deploy again once the platform freeze is lifted.',
+  },
+  LIFECYCLE_POLICY_UNAVAILABLE: {
+    message:
+      "HelloDeploy couldn't confirm deployments were allowed, so it did not publish this release.",
+    action:
+      "This is a problem on HelloDeploy's side. The version that was already live is still serving. Try deploying again shortly.",
+  },
   PROJECT_NOT_ACTIVE: {
     message: 'This website was suspended while the release was being published.',
     action:

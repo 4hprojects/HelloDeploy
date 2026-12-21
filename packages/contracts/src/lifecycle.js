@@ -243,7 +243,8 @@ export function getLifecycleActionAvailability(project, viewer = {}) {
     if (statusRefusal) {
       return statusRefusal;
     }
-    if (isPauseRequested(project)) {
+    // A pause that did not finish (route or stop failure) may be retried.
+    if (state === RuntimeState.PAUSED) {
       return refuse(LifecycleErrorCode.INVALID_STATE, 'The application is already paused.');
     }
     if (state === RuntimeState.NOT_DEPLOYED) {

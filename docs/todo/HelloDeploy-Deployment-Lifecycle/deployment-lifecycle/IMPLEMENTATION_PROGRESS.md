@@ -6,7 +6,7 @@ Implementation in progress on `feat/deployment-lifecycle-management`. Update aft
 |---|---|---|---|
 | 0 | PASS | `01_AUDIT_RESULT.md` | — |
 | 1 | PASS | contracts `lifecycle.js`, `Project.lifecycle`/`deploymentFreeze`, `LifecycleOperation`, `lifecycle.service.js`, platform freeze setting, `LIFECYCLE_CONTROLS_ENABLED`; tests `tests/contracts/lifecycle-policy.test.js` (32), `tests/projects/lifecycle-service.test.js` (23), `tests/contracts.test.js` | — |
-| 2 | NOT STARTED | — | — |
+| 2 | PASS | `apps/worker/src/lifecycle/{pause,resume,restart,reconcile,capacity,operation,index}.js`, `nginx/project-routes.js`, `generatePausedBlock`, pipeline route+persist under project lock, STOP_PROJECT/maintenance honour pause and route custom domains; tests `tests/worker/lifecycle-{pause,resume,restart,reconcile}.test.js` (17+19+5+12), `tests/nginx/paused-route.test.js`, `tests/worker/stop-project.job.test.js`; real `nginx -t` + live GET/HEAD/POST 503 no-store check on local nginx 18089 | Host reboot (LC-04) needs staging |
 | 3 | NOT STARTED | — | — |
 | 4 | NOT STARTED | — | — |
 | 5 | NOT STARTED | — | — |

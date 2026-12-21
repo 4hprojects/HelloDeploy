@@ -12,13 +12,15 @@ import {
   createNotificationQueue,
   createNotificationWorker,
   createBuilderControlWorker,
+  createLifecycleQueue,
+  createLifecycleWorker,
   classifyRedisError,
 } from '@hellodeploy/queue';
 import { BUILDER_STATUS_PUBLISH_MS, JobType, validateJobPayload } from '@hellodeploy/contracts';
 import { logger, configureAuditService } from '@hellodeploy/observability';
 import { env } from './config/env.js';
 import { guardWorkerDatabase } from './config/database-guard.js';
-import { setWorkerQueue } from './queue/worker-queue.js';
+import { setWorkerQueue, setWorkerLifecycleQueue } from './queue/worker-queue.js';
 import { setWorkerRedis } from './queue/worker-redis.js';
 import { validateNginxConfig } from './nginx/helper-client.js';
 import { ensureBuildBuilder, verifyRemoteBuildBuilder } from './deployment/build.js';
@@ -34,6 +36,8 @@ import { handleDeleteProject } from './jobs/delete-project.job.js';
 import { handleSetProjectMaintenance } from './jobs/set-project-maintenance.job.js';
 import { handleCleanupReleases } from './jobs/cleanup-releases.job.js';
 import { createGracefulWorkerShutdown } from './lifecycle.js';
+import { processLifecycleJob } from './lifecycle/index.js';
+import { reconcileLifecycleState, LIFECYCLE_RECONCILE_INTERVAL_MS } from './lifecycle/reconcile.js';
 import { handleSendNotification, sweepNotifications } from './jobs/send-notification.job.js';
 import { archiveDeploymentsForStudy } from './jobs/archive-study.job.js';
 import { archiveAuditEventsForStudy } from './jobs/archive-audit-study.job.js';
@@ -135,7 +139,9 @@ redis.on('error', (err) => {
 // Expose queue to job handlers that need to enqueue follow-on jobs
 const queue = createDeploymentQueue(redis);
 const notificationQueue = createNotificationQueue(redis);
+const lifecycleQueue = createLifecycleQueue(redis);
 setWorkerQueue(queue);
+setWorkerLifecycleQueue(lifecycleQueue);
 setNotificationQueue(notificationQueue);
 // Expose the connection for fire-and-forget publishes (live deploy logs)
 setWorkerRedis(redis);
@@ -228,6 +234,39 @@ if (env.BUILDER_CONTROL_ENABLED) {
 }
 
 const worker = createDeploymentWorker(redis, processJob, env.WORKER_CONCURRENCY);
+// Pause, resume and restart have their own consumer so they never wait behind a build.
+const lifecycleWorker = createLifecycleWorker(redis, processLifecycleJob);
+lifecycleWorker.on('failed', (job, err) => {
+  logger.error('Worker: lifecycle job failed', {
+    jobId: job?.id,
+    jobType: job?.name,
+    error: err.message,
+  });
+});
+lifecycleWorker.on('error', (err) => {
+  logger.error('Worker: lifecycle worker error', { error: classifyRedisError(err) });
+});
+
+// Paused projects stay stopped across reboots and Docker restarts, and
+// operations a crash or Redis outage stranded are finished. Runs regardless of
+// LIFECYCLE_CONTROLS_ENABLED: enforcement must outlive the feature flag.
+const runLifecycleReconcile = () =>
+  reconcileLifecycleState()
+    .then((result) => {
+      const acted = Object.values(result).some((count) => count > 0);
+      if (acted) {
+        logger.info('Worker: lifecycle reconciliation acted', result);
+      }
+    })
+    .catch((err) =>
+      logger.error('Worker: lifecycle reconciliation failed', { error: err.message }),
+    );
+await runLifecycleReconcile();
+const lifecycleReconcileInterval = setInterval(
+  runLifecycleReconcile,
+  LIFECYCLE_RECONCILE_INTERVAL_MS,
+);
+lifecycleReconcileInterval.unref();
 const notificationWorker = createNotificationWorker(
   redis,
   async (job) => {
@@ -341,14 +380,20 @@ logger.info('Worker: ready — listening for jobs');
 // ── Graceful shutdown ──────────────────────────────────────────────────────────
 
 const shutdown = createGracefulWorkerShutdown({
-  workers: [worker, notificationWorker, ...(builderControlWorker ? [builderControlWorker] : [])],
+  workers: [
+    worker,
+    lifecycleWorker,
+    notificationWorker,
+    ...(builderControlWorker ? [builderControlWorker] : []),
+  ],
   closeRedis: async () => {
     clearInterval(builderTickInterval);
     clearInterval(notificationSweepInterval);
     clearInterval(studyArchiveInterval);
     clearInterval(containerUptimeInterval);
+    clearInterval(lifecycleReconcileInterval);
     stopMonitoring();
-    await Promise.all([queue.close(), notificationQueue.close()]);
+    await Promise.all([queue.close(), lifecycleQueue.close(), notificationQueue.close()]);
     await redis.quit();
   },
   closeDatabase: disconnectDatabase,
