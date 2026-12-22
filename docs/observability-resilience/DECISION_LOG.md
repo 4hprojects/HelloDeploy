@@ -1,0 +1,36 @@
+# Decision log
+
+Approved baseline decisions from planning and prior command center work; detailed implementation defaults are proposed and must be reconciled in audit.
+
+| ID  | Decision                                                                                                 | Status                             | Reason                                          |
+| --- | -------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------- |
+| D01 | Extend existing collectors, Docker metrics and admin dashboard                                           | Approved scope                     | Avoid duplicate monitoring                      |
+| D02 | Sentinel-inspired aggregated architecture + Umami-inspired 5-min activity                                | Approved scope                     | Lightweight and meaningful metrics              |
+| D03 | Redis live activity; SQLite historical aggregates; MongoDB existing accounts/projects/deployments/events | Approved scope                     | Separation and bounded history                  |
+| D04 | 5min/7d/90d/365d history and 365d reports, configurable                                                  | Approved scope                     | Bounded retention                               |
+| D05 | k6 external generator; milestone 100->250->500 subject to pass                                           | Approved scope                     | Measured capacity, no invented limits           |
+| D06 | Toxiproxy plus disposable service/container/deployment tests                                             | Approved scope                     | Verify recovery safely                          |
+| D07 | Desktop-first compact full width; 15/30/60 cached hybrid, critical SSE, no full reload                   | Prior approved compatible baseline | Responsive live command center                  |
+| D08 | No initial external Prometheus/Grafana requirement                                                       | Prior approved compatible baseline | Minimize self-hosting overhead                  |
+| D09 | Audit first, one action-plan review, autonomous phases; owner merge/deploy                               | Standing workflow                  | Safe controlled execution                       |
+| D10 | Proposed metric schema, histogram, APIs, budgets, alert thresholds and load profiles                     | Proposed                           | Agent to calibrate against actual repo/baseline |
+| D11 | No raw traffic warehouse or visitor identities in historic data                                          | Engineering safeguard              | Privacy and cost                                |
+| D12 | No destructive production load/fault tests                                                               | Engineering safeguard              | Prevent downtime                                |
+
+## Append decisions
+
+Date, ID, phase, context, options, choice, rationale, alternatives rejected, risk, rollback, evidence and status. Record when proposal is validated in audit. If a material scope change is necessary, keep existing approved decision until the owner approves change.
+
+## Decisions recorded in P0 (2026-12-22)
+
+| ID  | Decision                                                                                                                                                                       | Status                        | Reason                                                                                                                                       |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| D13 | Visitor token = HMAC-SHA256(CF-Connecting-IP + UA) with an in-memory key rotated daily; raw values are discarded after hashing; no cookies or SDK                              | Owner approved 2026-12-22     | The only visitor signal behind the loopback tunnel; keeps raw identifiers off disk                                                           |
+| D14 | nginx telemetry goes through `log_format hd_telemetry escape=json` and an http-level `access_log syslog:server=127.0.0.1:<port>`; the worker listens on udp4 bound to loopback | Agent (routine)               | Nothing on disk, nginx never blocks on a down listener, existing access.log untouched. Node `dgram` has no unix datagram support, hence UDP. |
+| D15 | Routing identity = `$server_name` mapped to projectId from the registry (Project.platformSubdomain + Domain); unknown names go to an `unknown` bucket                          | Agent (routine)               | Unmatched Host headers fall to the default server, so the value cannot be spoofed                                                            |
+| D16 | Long-term history in SQLite via built-in `node:sqlite`, written only by the worker under the collector lease; existing Mongo `MonitoringSample` left unchanged as the fallback | Agent (routine; within D03)   | No new dependency; keeps Atlas storage flat                                                                                                  |
+| D17 | Web reads history only from worker-materialized chart series in Redis (≤1000 points, TTL); web never opens the SQLite file                                                     | Agent (routine)               | Different system users and the WAL shared-memory file; doubles as a shared cache                                                             |
+| D18 | Spec alert states map to the existing incident model: PENDING = sustain window, OPEN = `active`, then `acknowledged`, then `resolved`                                          | Agent (routine)               | Reuse; avoids a schema fork                                                                                                                  |
+| D19 | Resource budget tightened: worker RSS increase ≤64 MiB, average CPU ≤5 % of one core                                                                                           | Agent (calibrated from audit) | 2.7 GiB of swap already in use on the shared host                                                                                            |
+| D20 | Perf and resilience workflows run on `pull_request` (path-filtered) and `workflow_dispatch` only; resilience runs only in Actions; AC-13 blocked pending OA-03                 | Owner approved 2026-12-22     | Production host = dev host; a red main CI freezes autodeploy                                                                                 |
+| D21 | Spec admin API paths adapt to the existing `/admin/overview/*` page and fragment routes, with session auth and CSRF                                                            | Agent (routine)               | Consistency with the existing admin; no parallel API surface                                                                                 |
