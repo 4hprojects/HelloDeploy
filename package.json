@@ -33,7 +33,9 @@
     "test:browser:update": "playwright test --update-snapshots",
     "previews:capture": "node scripts/capture-product-previews.js",
     "performance:lab": "node scripts/run-lighthouse-lab.js",
-    "acceptance:multi-runtime": "node scripts/run-multi-runtime-acceptance.js"
+    "acceptance:multi-runtime": "node scripts/run-multi-runtime-acceptance.js",
+    "perf:k6": "node scripts/perf/run-k6.js",
+    "perf:import": "node scripts/perf/import-report.js"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",

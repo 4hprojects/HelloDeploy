@@ -79,6 +79,13 @@ export function createApp({
 
   app.use(cspNonceMiddleware);
 
+  if (env.PERF_TEST_ENVIRONMENT_MARKER) {
+    app.use((_req, res, next) => {
+      res.setHeader('X-HelloDeploy-Test-Environment', env.PERF_TEST_ENVIRONMENT_MARKER);
+      next();
+    });
+  }
+
   // Liveness only proves that the HTTP process can respond. Readiness is a
   // separate dependency check and intentionally returns only component names.
   //

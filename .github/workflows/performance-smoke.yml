@@ -1,0 +1,94 @@
+name: Performance smoke
+
+# Smoke only, against a disposable copy of the web app on this runner
+# (synthetic database, generator co-located: never capacity evidence).
+# Larger profiles run only from an operator's separate generator against an
+# isolated staging target; they are never scheduled here (ORF spec 09, D20).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/**'
+      - 'scripts/perf/**'
+      - 'tests/performance/**'
+      - '.github/workflows/performance-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: k6 smoke (disposable target)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          check-latest: true
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build assets
+        run: npm run assets:build
+
+      - name: Setup k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Start disposable target
+        env:
+          PERF_TEST_ENVIRONMENT_MARKER: ci-smoke
+        run: |
+          node scripts/browser-fixture-server.js > fixture-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:4173/health && exit 0
+            sleep 2
+          done
+          cat fixture-server.log
+          exit 1
+
+      - name: Guard refuses unsafe targets
+        run: |
+          set +e
+          for url in https://hellodeploy.online https://example.com http://127.0.0.1:4173/admin; do
+            node scripts/perf/run-k6.js --profile smoke --base-url "$url" --marker ci-smoke \
+              --environment "ci disposable" --reports-dir perf-reports --dry-run
+            code=$?
+            if [ "$code" -ne 2 ]; then echo "expected refusal (2) for $url, got $code"; exit 1; fi
+          done
+          node scripts/perf/run-k6.js --profile smoke --base-url http://127.0.0.1:4173 \
+            --marker wrong-marker --environment "ci disposable" --reports-dir perf-reports --dry-run
+          if [ $? -ne 2 ]; then echo "expected a marker mismatch refusal"; exit 1; fi
+          node scripts/perf/run-k6.js --profile load100 --base-url http://127.0.0.1:4173 \
+            --marker ci-smoke --environment "ci disposable" --reports-dir perf-reports --dry-run
+          if [ $? -ne 2 ]; then echo "expected the stage gate to refuse load100"; exit 1; fi
+
+      - name: Run smoke
+        run: |
+          node scripts/perf/run-k6.js --profile smoke --base-url http://127.0.0.1:4173 \
+            --marker ci-smoke --environment "ci disposable" --reports-dir perf-reports \
+            --hardware "GitHub hosted runner" --generator "same runner (co-located)"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-smoke-report
+          path: |
+            perf-reports/*.json
+            perf-reports/*.md
+            fixture-server.log
+          retention-days: 30

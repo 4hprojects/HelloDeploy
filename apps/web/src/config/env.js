@@ -51,6 +51,18 @@ const platformDomain = production
 const deploymentDomain = production
   ? parseHostnameEnv('DEPLOYMENT_DOMAIN', deploymentDomainRaw)
   : deploymentDomainRaw;
+function parsePerfMarker(value) {
+  if (value === '') {
+    return null;
+  }
+  if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(value)) {
+    throw new Error(
+      'PERF_TEST_ENVIRONMENT_MARKER must be 3-40 lowercase letters, digits or hyphens.',
+    );
+  }
+  return value;
+}
+
 function parsePilotFlag(prefix) {
   return {
     enabled: optional(`${prefix}_ENABLED`, 'false') === 'true',
@@ -232,6 +244,11 @@ export const env = {
   // hides the controls and answers their routes with 404. Deployment admission
   // still honours a pause or freeze stored while it was on.
   LIFECYCLE_CONTROLS_ENABLED: optional('LIFECYCLE_CONTROLS_ENABLED', 'false') === 'true',
+
+  // Set only on an isolated performance-test target. Every response then
+  // carries the marker, and the k6 runner refuses any target that does not
+  // echo it, so a production host (where it is unset) can never be load tested.
+  PERF_TEST_ENVIRONMENT_MARKER: parsePerfMarker(optional('PERF_TEST_ENVIRONMENT_MARKER', '')),
 
   // Off by default: every project waits for an admin unless this is turned on.
   AUTO_APPROVAL_ENABLED: optional('AUTO_APPROVAL_ENABLED', 'false') === 'true',

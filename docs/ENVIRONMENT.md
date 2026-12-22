@@ -158,6 +158,14 @@ Upper bounds an admin quota override may set, so a typo can't give one app more 
 | `QUOTA_MAX_MEMORY_MB` | no              | `2048`  | Highest memory (MB) a quota override may assign    |
 | `QUOTA_MAX_CPU_CORES` | no              | `2`     | Highest CPU core count a quota override may assign |
 
+## Performance-test target (web)
+
+| Variable                       | Required (prod) | Default | Purpose                                                                                                           |
+| ------------------------------ | --------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `PERF_TEST_ENVIRONMENT_MARKER` | never in prod   | unset   | Isolated test targets only: every response carries `X-HelloDeploy-Test-Environment: <marker>` (3-40 of a-z 0-9 -) |
+
+`scripts/perf/run-k6.js` refuses a target that does not echo the marker it was given, so never set this on production.
+
 ## Project approval (web)
 
 | Variable                | Required (prod) | Default | Purpose                                                                        |
