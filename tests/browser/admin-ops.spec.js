@@ -140,6 +140,14 @@ test('the traffic panel lists projects with visitors and links to history', asyn
   await context.close();
 });
 
+test('synthetic test reports never count as verified capacity', async ({ browser }) => {
+  const { context, page } = await adminPage(browser, { width: 1920, height: 1080 }, 'light');
+  await page.goto('/admin');
+  const panel = page.locator('[data-ops-panel="capacity"]');
+  await expect(panel.getByText('Untested: no capacity stage has a verified pass')).toBeVisible();
+  await context.close();
+});
+
 test('manual refresh updates panels in place without reloading the page', async ({ browser }) => {
   const { context, page } = await adminPage(browser, { width: 1920, height: 1080 });
   await page.goto('/admin');

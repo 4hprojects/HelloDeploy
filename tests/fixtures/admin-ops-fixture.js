@@ -365,7 +365,45 @@ export async function createAdminOpsFixture() {
         reason: null,
       }),
       getRawSamples: async () => createFixtureSamples(),
+      getPerformanceReports: async () => SYNTHETIC_REPORTS(Date.now()),
     },
+  };
+}
+
+// Marked synthetic: the panel must show them as such and never as evidence.
+function SYNTHETIC_REPORTS(now) {
+  const report = (profile, vus, result, ageHours) => ({
+    reportId: `${profile}-fixture-${ageHours}h`,
+    profile,
+    environment: 'fixture',
+    result,
+    createdMs: now - ageHours * 3_600_000,
+    commitSha: null,
+    summary: {
+      synthetic: true,
+      colocated: false,
+      hardware: null,
+      generator: null,
+      workload: { vus, durationSeconds: 60, arrivalRate: null, dataset: null },
+      metrics: {
+        requests: 1200,
+        rps: 20,
+        p50Ms: 40,
+        p95Ms: 120,
+        p99Ms: 180,
+        errorRate: 0,
+        checksPassRate: 1,
+      },
+      thresholds: [],
+      resources: {},
+      recoverySeconds: null,
+      bottleneck: null,
+    },
+  });
+  return {
+    available: true,
+    publishedAt: new Date(now).toISOString(),
+    reports: [report('smoke', 2, 'PASS', 3), report('load100', 100, 'PASS', 2)],
   };
 }
 

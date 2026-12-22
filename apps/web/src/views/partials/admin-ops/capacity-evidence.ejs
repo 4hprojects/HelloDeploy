@@ -1,0 +1,74 @@
+<% const _e = overview.capacity && overview.capacity.evidence; %>
+<% if (_e) { %>
+<%
+  const _tone = { PASS: 'healthy', FAIL: 'critical', ABORTED: 'warning', NOT_RUN: 'muted' };
+  const _label = { PASS: 'Passed', FAIL: 'Failed', ABORTED: 'Aborted', NOT_RUN: 'Not run' };
+  const _pct = (v) => (typeof v === 'number' ? (v * 100).toFixed(2) + '%' : '–');
+  const _signed = (v) => (typeof v === 'number' ? (v > 0 ? '+' : '') + v + '%' : '–');
+%>
+<section class="ops-cap" aria-labelledby="ops-cap-evidence">
+  <h3 class="ops-cap__title" id="ops-cap-evidence">Measured capacity</h3>
+  <% if (_e.verified) { const _r = _e.verified.report; const _m = _r.summary.metrics; %>
+  <p>Last verified: <strong><%= _e.verified.vus %> virtual users</strong> on <%= _r.environment %><% if (_r.summary.hardware) { %> (<%= _r.summary.hardware %>)<% } %>, <%- include('time', { at: new Date(_r.createdMs).toISOString() }) %><% if (_r.commitSha) { %> at commit <code><%= _r.commitSha.slice(0, 8) %></code><% } %>.</p>
+  <dl class="ops-cap__facts">
+    <div><dt>Throughput</dt><dd><%= _m.rps.toFixed(1) %> req/s</dd></div>
+    <div><dt>p95 latency</dt><dd><%= Math.round(_m.p95Ms) %> ms</dd></div>
+    <div><dt>Error rate</dt><dd><%= _pct(_m.errorRate) %></dd></div>
+    <div><dt>Bottleneck</dt><dd><%= _r.summary.bottleneck || 'Not recorded' %></dd></div>
+  </dl>
+  <% } else { %>
+  <p class="ops-empty">Untested: no capacity stage has a verified pass<% if (!_e.available) { %> (<%= _e.reason %>)<% } %>.</p>
+  <% } %>
+  <ul class="ops-chips" role="list" aria-label="Capacity stages">
+    <% _e.stages.forEach((s) => { %>
+    <li class="ops-chip ops-tone--<%= s.verified ? 'healthy' : _tone[s.result] %>"><span class="ops-state"><%= s.vus %> VU: <%= s.verified ? 'Verified' : s.outOfOrder ? 'Passed out of order' : _label[s.result] %></span></li>
+    <% }) %>
+  </ul>
+  <p class="ops-footnote">Next: <%= _e.nextTest %></p>
+  <% if (_e.estimate) { %>
+  <% if (_e.estimate.available) { %>
+  <p class="ops-footnote">Illustrative estimate, not verified: about <strong><%= _e.estimate.rps %> req/s</strong> on <%= _e.estimate.inputs.environment %> before the <%= _e.estimate.inputs.reservePercent %>% planning reserve, limited by <%= _e.estimate.bindingResource %>. Linear from the measured <%= _e.estimate.inputs.measuredRps.toFixed(1) %> req/s; it does not apply to other hardware.</p>
+  <% } else { %>
+  <p class="ops-footnote">No illustrative estimate: <%= _e.estimate.reason %>.</p>
+  <% } %>
+  <% } %>
+  <% if (_e.regression && _e.regression.baseline) { %>
+  <p class="ops-footnote">Latest regression run against the previous comparable one: p95 <%= _signed(_e.regression.p95DeltaPercent) %>, throughput <%= _signed(_e.regression.rpsDeltaPercent) %>.</p>
+  <% } %>
+  <% if (_e.recent.length > 0) { %>
+  <details class="ops-chart__table">
+  <summary>Recent test reports (<%= _e.recent.length %><% if (_e.syntheticCount > 0) { %>, <%= _e.syntheticCount %> synthetic<% } %>)</summary>
+  <table class="ops-table">
+    <caption class="sr-only">Recent performance test reports, newest first.</caption>
+    <thead>
+      <tr>
+        <th scope="col">Profile</th>
+        <th scope="col">Result</th>
+        <th scope="col">Environment</th>
+        <th scope="col" class="ops-table__num">VUs</th>
+        <th scope="col" class="ops-table__num">Req/s</th>
+        <th scope="col" class="ops-table__num">p95</th>
+        <th scope="col" class="ops-table__num">Errors</th>
+        <th scope="col">When</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% _e.recent.forEach((r) => { %>
+      <tr>
+        <td><%= r.profile %><% if (r.summary.synthetic) { %> <span class="ops-tone--muted">(synthetic)</span><% } else if (r.summary.colocated) { %> <span class="ops-tone--muted">(co-located, not capacity)</span><% } %></td>
+        <td><span class="ops-state ops-tone--<%= _tone[r.result] %>"><%= _label[r.result] %></span></td>
+        <td><%= r.environment %></td>
+        <td class="ops-table__num"><%= r.summary.workload.vus %></td>
+        <td class="ops-table__num"><%= r.summary.metrics.rps.toFixed(1) %></td>
+        <td class="ops-table__num"><%= Math.round(r.summary.metrics.p95Ms) %> ms</td>
+        <td class="ops-table__num"><%= _pct(r.summary.metrics.errorRate) %></td>
+        <td><%- include('time', { at: new Date(r.createdMs).toISOString() }) %></td>
+      </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  </details>
+  <% } %>
+  <p class="ops-footnote">Virtual users are simulated clients under a fixed workload, not real visitors. A pass holds only for the tested commit, workload and hardware.</p>
+</section>
+<% } %>

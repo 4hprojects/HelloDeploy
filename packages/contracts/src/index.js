@@ -19,3 +19,4 @@ export * from './monitoring.js';
 export * from './observability.js';
 export * from './lifecycle.js';
 export * from './lifecycle-schedule.js';
+export * from './performance-report.js';

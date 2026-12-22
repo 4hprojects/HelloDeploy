@@ -3,6 +3,7 @@
   const _b = (b) => { if (typeof b !== 'number') return '–'; const neg = b < 0; let v = Math.abs(b); const u = ['B','KiB','MiB','GiB','TiB']; let i = 0; while (v >= 1024 && i < 4) { v /= 1024; i++; } return (neg ? '−' : '') + (v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)) + ' ' + u[i]; };
   const _bar = (rects, label) => `<svg class="ops-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label="${label}">` + rects.map((r) => `<rect class="ops-bar__${r.key}" x="${r.x}" y="0" width="${r.width}" height="8" />`).join('') + '</svg>';
 %>
+<%- include('capacity-evidence') %>
 <% if (!_cap || !_cap.available) { %>
 <p class="ops-empty">Capacity is Unavailable: <%= (_cap && _cap.reason) || 'no collector snapshot' %>.</p>
 <% } else { %>
@@ -47,6 +48,8 @@
     <div class="<%= _d.reserveBreached ? 'ops-tone--warning' : '' %>"><dt>Headroom after reserve</dt><dd><%= _b(_d.headroom) %></dd></div>
     <% if (_d.dockerStorage) { %><div><dt>Docker reclaimable</dt><dd><%= _b(((_d.dockerStorage.images && _d.dockerStorage.images.reclaimableBytes) || 0) + ((_d.dockerStorage.buildCache && _d.dockerStorage.buildCache.reclaimableBytes) || 0)) %></dd></div><% } %>
   </dl>
+  <% const _f = _cap.evidence && _cap.evidence.diskForecast; %>
+  <% if (_f) { %><p class="ops-footnote"><% if (_f.available) { %>Growth over the last <%= _f.days %> days: <%= _f.growthPercentPerDay %>% a day; at that rate the disk is full in about <strong><%= _f.daysUntilFull %> days</strong>.<% } else { %>No disk forecast: <%= _f.reason %>.<% } %></p><% } %>
 </section>
 <% } %>
 <p class="ops-footnote">Bars: grey is platform, OS and other software; blue is apps (use or limits); amber is the policy reserve.</p>

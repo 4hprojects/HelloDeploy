@@ -488,12 +488,14 @@ ON CONFLICT (resolution, scope, scope_id, metric, start_ms) DO UPDATE SET
       });
     },
 
+    /** Unexpired reports, newest first. */
     listReports(limit = 50) {
       return db
         .prepare(
-          'SELECT report_id, created_ms, profile, environment, commit_sha, result, summary_json FROM performance_report ORDER BY created_ms DESC LIMIT ?',
+          `SELECT report_id, created_ms, profile, environment, commit_sha, result, summary_json
+           FROM performance_report WHERE expires_ms >= ? ORDER BY created_ms DESC LIMIT ?`,
         )
-        .all(limit)
+        .all(nowMs(), limit)
         .map((r) => ({
           reportId: r.report_id,
           createdAt: new Date(r.created_ms).toISOString(),
