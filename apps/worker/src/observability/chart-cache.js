@@ -49,6 +49,11 @@ export function createChartCache({ store, redis, logger = null, nowMs = () => Da
     /** Refresh every range that is due; returns the number of keys written. */
     async refresh() {
       let written = 0;
+      // Commands queue on the shared connection while Redis is away; skip
+      // the round and retry on the next maintenance pass instead.
+      if (redis.status !== undefined && redis.status !== 'ready') {
+        return written;
+      }
       for (const [range, spec] of Object.entries(OBSERVABILITY_RANGES)) {
         const due = (lastRun.get(range) ?? 0) + REFRESH_MS[spec.resolution];
         if (nowMs() < due) {

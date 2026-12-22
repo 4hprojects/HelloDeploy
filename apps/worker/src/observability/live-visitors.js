@@ -14,7 +14,22 @@ import {
  *
  * Redis is shared with the deployment queue, so every key expires and nothing
  * here scans the keyspace: the scopes to flush are the ones seen in memory.
+ *
+ * The shared connection queues commands while Redis is away (BullMQ needs
+ * `maxRetriesPerRequest: null`), so a flush is skipped unless the connection
+ * is ready and is given up after FLUSH_TIMEOUT_MS. Otherwise a Redis outage
+ * would stall the traffic tick (and with it minute closing and history) and
+ * keep reporting the last count as current.
  */
+export const FLUSH_TIMEOUT_MS = 2000;
+
+export class FlushTimeoutError extends Error {
+  constructor() {
+    super(`Visitor flush did not complete within ${FLUSH_TIMEOUT_MS} ms`);
+    this.code = 'VISITOR_FLUSH_TIMEOUT';
+  }
+}
+
 export function createLiveVisitorStore({ redis, logger = null, nowMs = () => Date.now() }) {
   const pending = new Map();
   const counts = new Map();
@@ -59,6 +74,13 @@ export function createLiveVisitorStore({ redis, logger = null, nowMs = () => Dat
       const nowSeconds = Math.floor(now / 1000);
       const batch = new Map(pending);
       pending.clear();
+      if (redis.status !== undefined && redis.status !== 'ready') {
+        // Dropped, not queued: tokens from an outage would land late with old
+        // scores, and holding them would grow without bound.
+        lastFlushOk = false;
+        lastFlushAtMs = now;
+        return;
+      }
       const pipeline = redis.pipeline();
       for (const scopeId of scopes) {
         const key = visitorKey(scopeId);
@@ -71,7 +93,7 @@ export function createLiveVisitorStore({ redis, logger = null, nowMs = () => Dat
         pipeline.expire(key, VISITOR_KEY_TTL_SECONDS);
       }
       try {
-        const results = await pipeline.exec();
+        const results = await withTimeout(pipeline.exec());
         let index = 0;
         const trims = [];
         for (const scopeId of scopes) {
@@ -103,7 +125,7 @@ export function createLiveVisitorStore({ redis, logger = null, nowMs = () => Dat
             // Oldest entries first: the set keeps the most recently active tokens.
             trim.zremrangebyrank(key, 0, excess - 1);
           }
-          await trim.exec();
+          await withTimeout(trim.exec());
         }
         lastFlushOk = true;
       } catch (error) {
@@ -152,4 +174,14 @@ export function createLiveVisitorStore({ redis, logger = null, nowMs = () => Dat
       return { lastFlushOk, lastFlushAtMs, scopes: counts.size };
     },
   };
+}
+
+function withTimeout(promise) {
+  let timer;
+  const timeout = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(new FlushTimeoutError()), FLUSH_TIMEOUT_MS);
+  });
+  // A late result from the abandoned pipeline is ignored, never unhandled.
+  promise.catch(() => {});
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }

@@ -1,0 +1,127 @@
+name: Resilience
+
+# Fault scenarios RES-01..RES-10 and the telemetry overhead benchmark, on a
+# disposable GitHub-hosted runner only: Redis, MongoDB, Toxiproxy and app
+# containers are created here and removed at the end. Nothing in this
+# workflow can reach production (ORF spec 10, owner decision D20).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/worker/src/observability/**'
+      - 'apps/worker/src/monitoring/**'
+      - 'packages/contracts/src/observability.js'
+      - 'infrastructure/nginx/**'
+      - 'tests/resilience/**'
+      - 'scripts/perf/**'
+      - '.github/workflows/resilience.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: resilience-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  resilience:
+    name: Resilience scenarios (disposable services)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['127.0.0.1:6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+      mongo:
+        image: mongo:7
+        ports: ['127.0.0.1:27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1}).ok'"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+
+    env:
+      RESILIENCE_ENVIRONMENT: disposable-ci
+      RESILIENCE_REPORT_DIR: resilience-report
+      RESILIENCE_SMALL_FS: /mnt/res-small
+      NODE_ENV: test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          check-latest: true
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install nginx (private instances only)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q nginx
+          sudo systemctl stop nginx || true
+
+      - name: Start Toxiproxy on the services network
+        run: |
+          docker run -d --name res-toxiproxy \
+            --network ${{ job.services.redis.network }} \
+            -p 127.0.0.1:8474:8474 -p 127.0.0.1:26379:26379 -p 127.0.0.1:27018:27018 \
+            ghcr.io/shopify/toxiproxy:2.9.0
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8474/version && exit 0; sleep 1; done
+          exit 1
+
+      - name: Prepare a 4 MiB filesystem for the disk-full case
+        run: |
+          sudo mkdir -p /mnt/res-small
+          sudo mount -t tmpfs -o size=4m tmpfs /mnt/res-small
+          sudo chown "$(id -u):$(id -g)" /mnt/res-small
+          docker pull -q nginx:alpine
+
+      - name: RES-01..RES-06, RES-08, RES-10 and AC-05
+        run: node --test --test-concurrency=1 tests/resilience/*.resilience.js
+
+      - name: RES-07 and RES-09 (existing deploy-failure and stream tests)
+        if: always()
+        run: |
+          set +e
+          node --test tests/worker/activate-release.job.test.js tests/worker/rollback-release.job.test.js \
+            tests/worker/cancelled-deployment.test.js
+          res07=$?
+          node --test tests/admin-ops/events-route.test.js
+          res09=$?
+          status() { [ "$1" -eq 0 ] && echo PASS || echo FAIL; }
+          mkdir -p resilience-report
+          echo "{\"id\":\"RES-07\",\"name\":\"deploy failure and rollback (reused worker tests)\",\"status\":\"$(status $res07)\",\"commit\":\"$GITHUB_SHA\"}" >> resilience-report/results.jsonl
+          echo "{\"id\":\"RES-09\",\"name\":\"SSE disconnect releases the slot (reused stream tests)\",\"status\":\"$(status $res09)\",\"commit\":\"$GITHUB_SHA\"}" >> resilience-report/results.jsonl
+          [ $res07 -eq 0 ] && [ $res09 -eq 0 ]
+
+      - name: Telemetry overhead benchmark (co-located)
+        if: always()
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+        run: node scripts/perf/telemetry-overhead.js | tee resilience-report/overhead.json
+
+      - name: Teardown and verify nothing is left
+        if: always()
+        run: |
+          docker rm -f res-toxiproxy $(docker ps -aq --filter name=res06-) 2>/dev/null || true
+          sudo umount /mnt/res-small || true
+          left=$(docker ps -a --filter name=res- --format '{{.Names}}')
+          if [ -n "$left" ]; then echo "left behind: $left"; exit 1; fi
+          echo "teardown clean" | tee -a resilience-report/teardown.txt
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resilience-report
+          path: resilience-report/
+          retention-days: 30

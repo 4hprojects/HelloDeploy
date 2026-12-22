@@ -27,6 +27,7 @@ export function createRouteRegistry({
   let routes = new Map();
   let loadedAtMs = 0;
   let isLoaded = false;
+  let inFlight = null;
 
   async function refresh() {
     try {
@@ -57,10 +58,18 @@ export function createRouteRegistry({
 
   return {
     refresh,
-    async refreshIfDue() {
-      if (nowMs() - loadedAtMs >= refreshMs) {
-        await refresh();
+    /**
+     * Starts a refresh when one is due; concurrent callers share it. Callers
+     * on a timer should not await it: while MongoDB is unreachable a read can
+     * wait for server selection (30 s), and the last good map keeps serving.
+     */
+    refreshIfDue() {
+      if (!inFlight && nowMs() - loadedAtMs >= refreshMs) {
+        inFlight = refresh().finally(() => {
+          inFlight = null;
+        });
       }
+      return inFlight ?? Promise.resolve();
     },
     /** Scope id for a server name: a project id, `platform` or `unknown`. */
     resolve(serverName) {

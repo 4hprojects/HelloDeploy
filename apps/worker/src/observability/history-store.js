@@ -113,7 +113,10 @@ export async function openHistoryStore({
   }
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA synchronous = NORMAL');
-  db.exec('PRAGMA busy_timeout = 2000');
+  // node:sqlite is synchronous: a lock wait blocks the worker's event loop
+  // (and BullMQ's heartbeats). The worker is the only writer, so a lock can
+  // only come from an operator tool; give up quickly and retry next minute.
+  db.exec('PRAGMA busy_timeout = 250');
   migrate(db, nowMs);
 
   const status = {

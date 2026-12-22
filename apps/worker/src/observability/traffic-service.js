@@ -89,7 +89,8 @@ export function createTrafficService({
     try {
       const policy = await getPolicy();
       setPaused(!policy.collectors.traffic);
-      await registry.refreshIfDue();
+      // Not awaited: a slow registry read must not hold up minute closing.
+      registry.refreshIfDue();
       await visitors.flush(policy.observability.visitorCap);
       const udpErrors = await readUdpErrors().catch(() => null);
       const udpDelta =

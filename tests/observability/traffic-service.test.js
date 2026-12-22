@@ -135,3 +135,36 @@ test('traffic paused by policy drops records and leaves the minute uncovered', a
   await context.service.stop();
   assert.equal(context.closed[0].ingest[0].quality, 'unavailable');
 });
+
+test('a registry read that never answers does not hold up minute closing', async () => {
+  let now = T0;
+  let calls = 0;
+  const registry = createRouteRegistry({
+    platformDomain: 'platform.test',
+    deploymentDomain: 'apps.test',
+    refreshMs: 1000,
+    nowMs: () => now,
+    loadRoutes: () => {
+      calls += 1;
+      return calls === 1
+        ? Promise.resolve({ projects: [{ _id: 'p1', platformSubdomain: 'alpha' }], domains: [] })
+        : new Promise(() => {});
+    },
+  });
+  const closed = [];
+  const service = createTrafficService({
+    redis: createFakeZsetRedis(),
+    logger,
+    port: 0,
+    registry,
+    getPolicy: async () => normalizeMonitoringPolicy(null),
+    onMinutesClosed: async (records) => closed.push(records),
+    deps: { nowMs: () => now, readUdpErrors: async () => 0 },
+  });
+  await service.start();
+  await send(service.boundPort, [datagram()]);
+  now += 80_000;
+  await service.tick();
+  await service.stop();
+  assert.equal(closed[0].buckets[0].scopeId, 'p1');
+});

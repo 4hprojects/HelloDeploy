@@ -25,6 +25,9 @@ export function createHistoryService({ store, redis, logger, nowMs = () => Date.
   // The web process never opens the SQLite file (D17): report summaries
   // reach the capacity panel through this bounded Redis copy.
   async function publishReports() {
+    if (redis.status !== undefined && redis.status !== 'ready') {
+      return null;
+    }
     try {
       const reports = store.listReports(MAX_PUBLISHED_REPORTS);
       const now = nowMs();
