@@ -60,7 +60,15 @@ results.budget = {
   withinBudget:
     results.delta.ingestRssIncreaseMiB <= 64 && results.delta.ingestCpuPercentOfOneCore <= 5,
 };
+// Without this the "with telemetry" run could silently measure nothing.
+const received = results.ingestCoverage?.received ?? 0;
+results.valid = received >= results.withTelemetry.requests * 0.95;
+results.telemetryReceived = received;
 console.log(JSON.stringify(results, null, 2));
+if (!results.valid) {
+  console.error(`[overhead] invalid: ingest received ${received} of ${results.withTelemetry.requests}`);
+  process.exitCode = 1;
+}
 
 async function runNginx(udpPort, ingestPid = null) {
   const dir = mkdtempSync(join(tmpdir(), 'overhead-nginx-'));
@@ -77,7 +85,6 @@ pid ${dir}/nginx.pid;
 worker_processes 1;
 events {}
 http {
-  access_log off;
   client_body_temp_path ${dir}/t; proxy_temp_path ${dir}/t; fastcgi_temp_path ${dir}/t;
   uwsgi_temp_path ${dir}/t; scgi_temp_path ${dir}/t;
   ${include}
