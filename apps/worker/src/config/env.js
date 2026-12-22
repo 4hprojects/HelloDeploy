@@ -229,6 +229,16 @@ const runtimeMemoryMb = parseIntegerEnv('RUNTIME_MEMORY_MB', optional('RUNTIME_M
   min: 128,
   max: 32768,
 });
+const observabilityTrafficPort = parseIntegerEnv(
+  'OBSERVABILITY_TRAFFIC_PORT',
+  optional('OBSERVABILITY_TRAFFIC_PORT', '5514'),
+  { min: 1024, max: 65535 },
+);
+const observabilityMinFreeMb = parseIntegerEnv(
+  'OBSERVABILITY_HISTORY_MIN_FREE_MB',
+  optional('OBSERVABILITY_HISTORY_MIN_FREE_MB', '1024'),
+  { min: 64, max: 1_048_576 },
+);
 const helperTimeoutMs = parseIntegerEnv(
   'NGINX_HELPER_TIMEOUT_MS',
   optional('NGINX_HELPER_TIMEOUT_MS', '15000'),
@@ -362,6 +372,18 @@ export const env = {
   // regardless, so turning this off never lets a paused app start again.
   LIFECYCLE_CONTROLS_ENABLED: optional('LIFECYCLE_CONTROLS_ENABLED', 'false') === 'true',
   MONITORING_COLLECTOR_ENABLED: optional('MONITORING_COLLECTOR_ENABLED', 'true') !== 'false',
+  // Observability framework. Both off by default: traffic ingest listens on a
+  // loopback UDP port for the nginx telemetry feed; history writes long-term
+  // aggregates to a worker-owned SQLite file. Neither is on any request or
+  // deploy path, so turning them off only stops the new telemetry.
+  OBSERVABILITY_TRAFFIC_ENABLED: optional('OBSERVABILITY_TRAFFIC_ENABLED', 'false') === 'true',
+  OBSERVABILITY_TRAFFIC_PORT: observabilityTrafficPort,
+  OBSERVABILITY_HISTORY_ENABLED: optional('OBSERVABILITY_HISTORY_ENABLED', 'false') === 'true',
+  OBSERVABILITY_DB_PATH: optional(
+    'OBSERVABILITY_DB_PATH',
+    '/var/lib/hellodeploy/observability/metrics.db',
+  ),
+  OBSERVABILITY_HISTORY_MIN_FREE_MB: observabilityMinFreeMb,
   RELEASE_METADATA_ROOT: optional('RELEASE_METADATA_ROOT', '/var/lib/hellodeploy/releases'),
   PROJECT_VOLUME_ROOT: optional('PROJECT_VOLUME_ROOT', '/var/lib/hellodeploy/projects'),
   NGINX_HELLODEPLOY_CONFIG_DIR: optional(

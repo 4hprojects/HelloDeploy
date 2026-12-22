@@ -8,6 +8,8 @@
  * never reported as 0.
  */
 
+import { normalizeObservabilityPolicy, validateObservabilityPolicyInput } from './observability.js';
+
 export const MONITORING_SNAPSHOT_KEY = 'monitoring:snapshot';
 export const MONITORING_SAMPLES_KEY = 'monitoring:samples';
 export const MONITORING_LEASE_KEY = 'monitoring:collector:lease';
@@ -241,6 +243,8 @@ export const OPTIONAL_COLLECTORS = Object.freeze({
     'Docker images, build cache and volumes (docker system df, every 30 min, in the background)',
   nginxValidate: 'Nginx configuration validation through the route helper (every 5 min)',
   publicReachability: 'Public HTTPS reachability of each project subdomain',
+  traffic:
+    'Per-project traffic from the nginx telemetry feed (needs OBSERVABILITY_TRAFFIC_ENABLED on the worker)',
 });
 
 export const MONITORING_POLICY_DEFAULTS = Object.freeze({
@@ -273,6 +277,7 @@ export const MONITORING_POLICY_DEFAULTS = Object.freeze({
     dockerDiskUsage: true,
     nginxValidate: true,
     publicReachability: false,
+    traffic: true,
   }),
   notifications: Object.freeze({ muteUntil: null, muteReason: '' }),
 });
@@ -355,6 +360,7 @@ export function normalizeMonitoringPolicy(stored) {
     retention,
     capacity,
     collectors,
+    observability: normalizeObservabilityPolicy(source.observability),
     notifications: {
       muteUntil: muteUntil && !Number.isNaN(muteUntil.getTime()) ? muteUntil.toISOString() : null,
       muteReason: String(source.notifications?.muteReason ?? '').slice(0, 200),
@@ -537,6 +543,11 @@ export function validateMonitoringPolicyInput(input, { now = new Date(), current
     muteReason = String(body['notifications.muteReason']).trim().slice(0, 200);
   }
 
+  const observability = validateObservabilityPolicyInput(body, current?.observability);
+  if (!observability.ok) {
+    Object.assign(errors, observability.errors);
+  }
+
   const revision = Number(body.revision);
   if (!Number.isInteger(revision) || revision < 0) {
     errors.revision = 'The form is out of date. Reload the page and try again.';
@@ -556,6 +567,7 @@ export function validateMonitoringPolicyInput(input, { now = new Date(), current
       retention,
       capacity,
       collectors,
+      observability: observability.value,
       notifications: { muteUntil, muteReason: muteUntil ? muteReason : '' },
     },
   };
