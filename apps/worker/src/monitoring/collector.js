@@ -76,6 +76,7 @@ export function createMonitoringCollector({
   };
   const units = deps.readUnits ?? readUnits;
   const readQueue = deps.readQueue ?? null;
+  const readTraffic = deps.readTraffic ?? null;
   const loadRecords = deps.loadRecords ?? loadContainerRecords;
   const loadPolicy = deps.loadPolicy ?? loadStoredPolicy;
   const coreCount = deps.coreCount ?? cpus().length;
@@ -315,6 +316,7 @@ export function createMonitoringCollector({
     }
 
     const queue = readQueue ? await guarded('queue', () => readQueue()) : null;
+    const traffic = readTraffic ? await guarded('traffic', async () => readTraffic()) : null;
 
     const processCpu = process.cpuUsage();
     const workerCpu =
@@ -340,6 +342,7 @@ export function createMonitoringCollector({
       apps,
       nginx: state.nginx,
       queue,
+      traffic,
       units: state.units,
       dockerDiskUsage: state.dockerDiskUsage,
       worker: {
@@ -661,6 +664,7 @@ function buildSnapshot({
   apps,
   nginx,
   queue,
+  traffic,
   units,
   dockerDiskUsage,
   worker,
@@ -760,6 +764,7 @@ function buildSnapshot({
     appCounts: apps ? countBy(apps, 'health') : null,
     nginx: nginx ?? null,
     queue: queue ?? null,
+    traffic: traffic ?? null,
     services: units ?? null,
     worker,
   };

@@ -58,6 +58,8 @@ import {
 import { createAlertEngine } from './monitoring/alert-engine.js';
 import { createHistoryWriter } from './monitoring/history.js';
 import { setAlertReporter } from './monitoring/registry.js';
+import { createRouteRegistry } from './observability/route-registry.js';
+import { createTrafficService } from './observability/traffic-service.js';
 
 logger.info('Worker: starting HelloDeploy deployment worker', {
   nodeEnv: env.NODE_ENV,
@@ -334,6 +336,7 @@ containerUptimeInterval.unref();
 // Runs whether or not anyone has the dashboard open; failures stay inside
 // the collector and never reach the deployment queue.
 let stopMonitoring = () => {};
+let trafficService = null;
 const monitoringCollector = env.MONITORING_COLLECTOR_ENABLED
   ? createMonitoringCollector({
       redis,
@@ -348,6 +351,11 @@ const monitoringCollector = env.MONITORING_COLLECTOR_ENABLED
           const counts = await queue.getJobCounts('waiting', 'active', 'delayed');
           return { ...counts, paused: await queue.isPaused() };
         },
+        readTraffic: () =>
+          trafficService?.summarize() ?? {
+            enabled: false,
+            reason: 'Traffic telemetry is off (OBSERVABILITY_TRAFFIC_ENABLED)',
+          },
       },
     })
   : null;
@@ -367,6 +375,31 @@ if (monitoringCollector) {
     },
   });
   logger.info('Worker: monitoring collector started');
+}
+
+// Per-project traffic from the nginx telemetry feed. Off by default; a
+// failure to start (port taken, bad config) is logged and leaves every other
+// part of the worker running.
+if (monitoringCollector && env.OBSERVABILITY_TRAFFIC_ENABLED) {
+  const service = createTrafficService({
+    redis,
+    logger,
+    port: env.OBSERVABILITY_TRAFFIC_PORT,
+    registry: createRouteRegistry({
+      platformDomain: env.PLATFORM_DOMAIN,
+      deploymentDomain: env.DEPLOYMENT_DOMAIN,
+      logger,
+    }),
+    getPolicy: () => monitoringCollector.getPolicy(),
+  });
+  service
+    .start()
+    .then(() => {
+      trafficService = service;
+    })
+    .catch((error) => {
+      logger.error('Observability: traffic listener did not start', { error: error.message });
+    });
 }
 
 worker.on('completed', (job) => {
@@ -406,6 +439,7 @@ const shutdown = createGracefulWorkerShutdown({
     clearInterval(containerUptimeInterval);
     clearInterval(lifecycleReconcileInterval);
     stopMonitoring();
+    await trafficService?.stop();
     await Promise.all([queue.close(), lifecycleQueue.close(), notificationQueue.close()]);
     await redis.quit();
   },
