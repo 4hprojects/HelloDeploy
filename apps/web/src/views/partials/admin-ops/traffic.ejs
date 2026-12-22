@@ -1,0 +1,59 @@
+<% const _t = overview.traffic; %>
+<%
+  const _rate = (b) => { if (typeof b !== 'number') return '–'; const bits = b * 8; return bits >= 1e6 ? (bits / 1e6).toFixed(1) + ' Mbps' : bits >= 1e3 ? Math.round(bits / 1e3) + ' kbps' : Math.round(bits) + ' bps'; };
+  const _num = (v, d = 1) => typeof v === 'number' ? v.toFixed(d) : '–';
+  const _bytes = (b) => { if (typeof b !== 'number') return '–'; const u = ['B','KiB','MiB','GiB']; let i = 0; let v = b; while (v >= 1024 && i < 3) { v /= 1024; i++; } return (v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)) + ' ' + u[i]; };
+%>
+<% if (!_t || !_t.available) { %>
+<p class="ops-empty">Traffic is Unavailable: <%= (_t && _t.reason) || 'no telemetry' %>.</p>
+<% } else { %>
+<ul class="ops-chips" role="list" aria-label="Traffic summary">
+  <li class="ops-chip ops-tone--<%= _t.listening ? 'healthy' : 'warning' %>"><span class="ops-state"><%= _t.paused ? 'Paused by policy' : _t.listening ? 'Receiving' : 'Not listening' %></span></li>
+  <li class="ops-chip">Requests/s <strong><%= _num(_t.totalRps, 2) %></strong></li>
+  <li class="ops-chip">Requests, last 5 min <strong><%= _t.totalRequests5m %></strong></li>
+  <% if (_t.dropped > 0 || _t.hostUdpReceiveErrors > 0) { %><li class="ops-chip ops-tone--warning">Telemetry dropped <strong><%= _t.dropped + _t.hostUdpReceiveErrors %></strong></li><% } %>
+  <% if (!_t.liveStoreOk) { %><li class="ops-chip ops-tone--warning">Visitor store unreachable</li><% } %>
+</ul>
+<% if (_t.stale) { %><p class="ops-footnote ops-tone--warning">Collector data is stale; figures are from the last report.</p><% } %>
+<% if (!_t.latestMinute) { %>
+<p class="ops-empty">No minute has closed since the feed started<% if (_t.listening) { %>; figures appear within about a minute<% } %>.</p>
+<% } else if (_t.rows.length === 0) { %>
+<p class="ops-empty">No requests reached nginx in the last five minutes.</p>
+<% } else { %>
+<table class="ops-table">
+  <caption class="sr-only">Traffic by project over the last closed minute and the last five minutes, busiest first.</caption>
+  <thead>
+    <tr>
+      <th scope="col">Project</th>
+      <th scope="col" class="ops-table__num">Req/s</th>
+      <th scope="col" class="ops-table__num">Peak/s</th>
+      <th scope="col" class="ops-table__num">Active visitors (5 min)</th>
+      <th scope="col" class="ops-table__num">p95 (5 min)</th>
+      <th scope="col" class="ops-table__num">5xx</th>
+      <th scope="col" class="ops-table__num">4xx</th>
+      <th scope="col" class="ops-table__num">Bandwidth out</th>
+      <th scope="col" class="ops-table__num">CPU</th>
+      <th scope="col" class="ops-table__num">Memory</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% _t.rows.forEach((row) => { %>
+    <tr>
+      <th scope="row"><a href="<%= row.href %>"><%= row.label %></a><% if (row.quality !== 'complete') { %> <span class="ops-state ops-tone--warning" title="The feed did not cover the whole minute">partial</span><% } %></th>
+      <td class="ops-table__num"><%= _num(row.rps, 2) %></td>
+      <td class="ops-table__num"><%= row.peakRps %></td>
+      <td class="ops-table__num"><% if (row.visitors === null) { %><span title="<%= row.visitorsReason || 'Unavailable' %>">Unavailable</span><% } else { %><%= row.visitors %><%= row.visitorsQuality === 'approximate' ? '+' : '' %><% } %></td>
+      <td class="ops-table__num"><%= typeof row.p95Ms === 'number' ? row.p95Ms + ' ms' : '–' %></td>
+      <td class="ops-table__num"><%= typeof row.error5xxPercent === 'number' ? row.error5xxPercent.toFixed(1) + '%' : '–' %></td>
+      <td class="ops-table__num"><%= typeof row.error4xxPercent === 'number' ? row.error4xxPercent.toFixed(1) + '%' : '–' %></td>
+      <td class="ops-table__num"><%= _rate(row.bytesOutPerSecond) %></td>
+      <td class="ops-table__num"><%= typeof row.cpuPercentOfHost === 'number' ? row.cpuPercentOfHost.toFixed(1) + '%' : '–' %></td>
+      <td class="ops-table__num"><%= _bytes(row.memoryBytes) %></td>
+    </tr>
+    <% }) %>
+  </tbody>
+</table>
+<% if (_t.total > _t.rows.length) { %><p class="ops-footnote">Showing <%= _t.rows.length %> of <%= _t.total %>, busiest first.</p><% } %>
+<% } %>
+<p class="ops-footnote">Counted at nginx: Cloudflare cache hits are not included. Active visitors are a five-minute estimate from an ephemeral, daily-rotated hash, not signed-in users or concurrent connections; bots are excluded and counts are never summed across projects.</p>
+<% } %>

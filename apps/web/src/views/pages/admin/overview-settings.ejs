@@ -5,7 +5,9 @@
   const _canEdit = canEditPlatform;
   const _perr = personalErrors || {};
   const _gerr = platformErrors || {};
-  const _num = (name, label, value, range, hint, unit) => ({ name, label, value, range, hint, unit });
+  const _num = (name, label, value, range, hint, unit, step) => ({ name, label, value, range, hint, unit, step });
+  const _OL = observabilityLimits;
+  const _obs = _pol.observability;
 %>
 <div class="ops-settings">
   <header class="page-header page-header--actions">
@@ -167,6 +169,39 @@
             _num('retention.hourlyDays', 'Hourly samples', _pol.retention.hourlyDays, _L.retention.hourlyDays, 'Default 30', 'd'),
             _num('retention.dailyDays', 'Daily samples', _pol.retention.dailyDays, _L.retention.dailyDays, 'Default 90', 'd'),
           ].forEach((f) => { %><%- include('../../partials/admin-ops/number-field', { f, errors: _gerr }) %><% }) %>
+        </div>
+
+        <h3 class="ops-form__section">Traffic history and alerts</h3>
+        <p class="ops-form__hint">Long-term per-project traffic and resource history in the worker's history store. Minutes roll into hours and hours into days before anything is deleted.</p>
+        <div class="ops-form__row">
+          <% [
+            _num('observability.retention.minuteDays', 'Per-minute history', _obs.retention.minuteDays, _OL.retention.minuteDays, 'Default 7', 'd'),
+            _num('observability.retention.hourDays', 'Hourly history', _obs.retention.hourDays, _OL.retention.hourDays, 'Default 90', 'd'),
+            _num('observability.retention.dayDays', 'Daily history', _obs.retention.dayDays, _OL.retention.dayDays, 'Default 365', 'd'),
+            _num('observability.retention.reportDays', 'Performance test reports', _obs.retention.reportDays, _OL.retention.reportDays, 'Default 365', 'd'),
+          ].forEach((f) => { %><%- include('../../partials/admin-ops/number-field', { f, errors: _gerr }) %><% }) %>
+        </div>
+        <label class="ops-form__choice"><input type="checkbox" name="observability.confirmShorterRetention" value="on" /> I understand that a shorter retention permanently deletes stored history older than the new limit.</label>
+        <% if (_gerr['observability.confirmShorterRetention']) { %><p class="ops-form__hint ops-tone--critical"><%= _gerr['observability.confirmShorterRetention'] %></p><% } %>
+        <div class="ops-form__row">
+          <% [
+            _num('observability.thresholds.errorRate.warning', 'Server errors: warning', _obs.thresholds.errorRate.warning, _OL.errorPercent, 'Default 1', '%', '0.1'),
+            _num('observability.thresholds.errorRate.critical', 'Server errors: critical', _obs.thresholds.errorRate.critical, _OL.errorPercent, 'Default 5', '%', '0.1'),
+            _num('observability.thresholds.errorRate.clear', 'Server errors: recovery', _obs.thresholds.errorRate.clear, _OL.errorPercent, 'Default 0.5', '%', '0.1'),
+            _num('observability.thresholds.errorRate.sustainSeconds', 'Server errors: sustained', _obs.thresholds.errorRate.sustainSeconds, _OL.sustainSeconds, 'Default 300', 's'),
+          ].forEach((f) => { %><%- include('../../partials/admin-ops/number-field', { f, errors: _gerr }) %><% }) %>
+        </div>
+        <div class="ops-form__row">
+          <% [
+            _num('observability.thresholds.latencyP95.warning', 'p95 response: warning', _obs.thresholds.latencyP95.warning, _OL.latencyMs, 'Default 500', 'ms'),
+            _num('observability.thresholds.latencyP95.critical', 'p95 response: critical', _obs.thresholds.latencyP95.critical, _OL.latencyMs, 'Default 1000', 'ms'),
+            _num('observability.thresholds.latencyP95.clear', 'p95 response: recovery', _obs.thresholds.latencyP95.clear, _OL.latencyMs, 'Default 400', 'ms'),
+            _num('observability.thresholds.latencyP95.sustainSeconds', 'p95 response: sustained', _obs.thresholds.latencyP95.sustainSeconds, _OL.sustainSeconds, 'Default 300', 's'),
+          ].forEach((f) => { %><%- include('../../partials/admin-ops/number-field', { f, errors: _gerr }) %><% }) %>
+        </div>
+        <div class="ops-form__row">
+          <%- include('../../partials/admin-ops/number-field', { f: _num('observability.thresholds.minRequests', 'Minimum requests to judge a project', _obs.thresholds.minRequests, _OL.minRequests, 'Over the last 5 minutes, default 100', ''), errors: _gerr }) %>
+          <%- include('../../partials/admin-ops/number-field', { f: _num('observability.visitorCap', 'Visitor estimate cap per project', _obs.visitorCap, _OL.visitorCap, 'Above it the count shows as approximate, default 20000', ''), errors: _gerr }) %>
         </div>
 
         <h3 class="ops-form__section">Performance safeguards</h3>

@@ -93,6 +93,7 @@ describe('dashboard preferences', () => {
         'capacity',
         'deployments',
         'attention',
+        'traffic',
       ],
     });
     assert.deepEqual(result.value.hiddenWidgets, ['activity']);

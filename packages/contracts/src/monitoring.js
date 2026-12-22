@@ -113,6 +113,7 @@ export const OPTIONAL_DASHBOARD_WIDGETS = Object.freeze({
   trends: 'Resource trends',
   capacity: 'Capacity and allocation',
   apps: 'Applications',
+  traffic: 'Traffic by project',
   consumers: 'Resource consumers',
   deployments: 'Deployments and queue',
   services: 'Platform services',

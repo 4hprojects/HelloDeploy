@@ -113,7 +113,11 @@ for (const viewport of ZOOMED) {
 test('overview and settings pass the accessibility scan in both themes', async ({ browser }) => {
   for (const theme of ['light', 'dark']) {
     const { context, page } = await adminPage(browser, { width: 1920, height: 1080 }, theme);
-    for (const path of ['/admin', '/admin/overview/settings']) {
+    for (const path of [
+      '/admin',
+      '/admin/overview/settings',
+      `/admin/overview/traffic/${'a'.repeat(24)}`,
+    ]) {
       await page.goto(path);
       const results = await new AxeBuilder({ page }).analyze();
       expect(
@@ -124,6 +128,16 @@ test('overview and settings pass the accessibility scan in both themes', async (
     }
     await context.close();
   }
+});
+
+test('the traffic panel lists projects with visitors and links to history', async ({ browser }) => {
+  const { context, page } = await adminPage(browser, { width: 1920, height: 1080 }, 'light');
+  await page.goto('/admin');
+  const panel = page.locator('[data-ops-panel="traffic"]');
+  await expect(panel.getByRole('link', { name: 'northstar-notes' })).toBeVisible();
+  await panel.getByRole('link', { name: 'northstar-notes' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Traffic · northstar-notes');
+  await context.close();
 });
 
 test('manual refresh updates panels in place without reloading the page', async ({ browser }) => {

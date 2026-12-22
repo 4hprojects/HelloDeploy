@@ -26,6 +26,7 @@ import {
   toneForPercent,
 } from './format.js';
 import { getMonitoringSnapshot, getRawSamples, metricValue } from './snapshot.service.js';
+import { buildTraffic } from './traffic.service.js';
 
 const ROLE_LABEL = {
   [ContainerRole.ACTIVE]: 'Live release',
@@ -111,6 +112,7 @@ export async function buildOverview({ policy, preferences, deps = {} } = {}) {
     trends: buildTrends({ rawSamples, preferences, snapshot, now, history }),
     consumers: buildConsumers(snapshotState, preferences),
     apps,
+    traffic: buildTraffic(snapshotState, preferences),
     services,
     builder,
     deployments,

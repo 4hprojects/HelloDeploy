@@ -2,6 +2,9 @@
   const _fmt = (v) => {
     if (typeof v !== 'number') return 'Unavailable';
     if (format === 'percent') return v.toFixed(1) + '%';
+    if (format === 'ms') return Math.round(v) + ' ms';
+    if (format === 'number') return v >= 100 ? String(Math.round(v)) : String(Math.round(v * 100) / 100);
+    if (format === 'bytes') { const u = ['B','KiB','MiB','GiB']; let i = 0; let x = v; while (x >= 1024 && i < 3) { x /= 1024; i++; } return (x >= 100 || i === 0 ? Math.round(x) : x.toFixed(1)) + ' ' + u[i]; }
     const bits = v * 8;
     return bits >= 1e6 ? (bits / 1e6).toFixed(1) + ' Mbps' : bits >= 1e3 ? Math.round(bits / 1e3) + ' kbps' : Math.round(bits) + ' bps';
   };

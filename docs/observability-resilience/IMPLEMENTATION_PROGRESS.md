@@ -3,42 +3,42 @@
 Baseline: approved scope 2026-12-22. Base SHA `669fe65e`, branch `feat/observability-resilience-framework`.
 Statuses: NOT STARTED / IN PROGRESS / PASS / FAIL / BLOCKED / REUSED (with evidence). No PASS without actual command and result.
 
-| Phase               | Priority | Status      | Acceptance IDs | Commit/evidence                            | Next action                      |
-| ------------------- | -------- | ----------- | -------------- | ------------------------------------------ | -------------------------------- |
-| P0 Audit            | P0       | PASS        | AC-01          | AUDIT_REPORT.md; owner approved 2026-12-22 | P1                               |
-| P1 Foundation       | P0       | IN PROGRESS | AC-02,04,05,15 | Pending                                    | Contracts, flags, route registry |
-| P2 Traffic/resource | P0       | NOT STARTED | AC-02,03,04,05 | Pending                                    | Await P1                         |
-| P3 History          | P0       | NOT STARTED | AC-06,07,18    | Pending                                    | Await P2                         |
-| P4 Admin/alerts     | P0       | NOT STARTED | AC-08,09,10,20 | Pending                                    | Await P3                         |
-| P5 Capacity         | P1       | NOT STARTED | AC-11          | Pending                                    | Await P4                         |
-| P6 k6               | P1       | NOT STARTED | AC-12,13,16    | Pending                                    | Await safe staging               |
-| P7 Resilience       | P1       | NOT STARTED | AC-14,18       | Pending                                    | Await isolation                  |
-| P8 Readiness        | P0       | NOT STARTED | AC-01..20      | Pending                                    | Await preceding phases           |
+| Phase               | Priority | Status       | Acceptance IDs | Commit/evidence                            | Next action                |
+| ------------------- | -------- | ------------ | -------------- | ------------------------------------------ | -------------------------- |
+| P0 Audit            | P0       | PASS         | AC-01          | AUDIT_REPORT.md; owner approved 2026-12-22 | P1                         |
+| P1 Foundation       | P0       | PASS         | AC-02,04,05,15 | `c664b9d1`                                 | —                          |
+| P2 Traffic/resource | P0       | PASS (local) | AC-02,03,04,05 | `c242eacc`; real-nginx e2e test            | Prod enable = OA-07/08     |
+| P3 History          | P0       | PASS (local) | AC-06,07,18    | `f937ea99`                                 | Backup restore drill in P7 |
+| P4 Admin/alerts     | P0       | PASS (local) | AC-08,09,10,20 | P4 commit (see log)                        | P5                         |
+| P5 Capacity         | P1       | IN PROGRESS  | AC-11          | Pending                                    | Evidence model + UI        |
+| P6 k6               | P1       | NOT STARTED  | AC-12,13,16    | Pending                                    | Await safe staging         |
+| P7 Resilience       | P1       | NOT STARTED  | AC-14,18       | Pending                                    | Await isolation            |
+| P8 Readiness        | P0       | NOT STARTED  | AC-01..20      | Pending                                    | Await preceding phases     |
 
 ## Acceptance ledger
 
-| ID    | Status      | Actual command / evidence path / SHA | Observed result                                                |
-| ----- | ----------- | ------------------------------------ | -------------------------------------------------------------- |
-| AC-01 | PASS        | AUDIT_REPORT.md at `669fe65e`        | Baseline, evidence, inventory, findings, owner review recorded |
-| AC-02 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-03 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-04 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-05 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-06 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-07 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-08 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-09 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-10 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-11 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-12 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-13 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-14 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-15 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-16 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-17 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-18 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-19 | NOT STARTED | Pending                              | Pending                                                        |
-| AC-20 | NOT STARTED | Pending                              | Pending                                                        |
+| ID    | Status          | Actual command / evidence path / SHA                                                | Observed result                                                              |
+| ----- | --------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| AC-01 | PASS            | AUDIT_REPORT.md at `669fe65e`                                                       | Baseline, evidence, inventory, findings, owner review recorded               |
+| AC-02 | PASS (unit+e2e) | tests/observability/traffic-aggregator, traffic-service, nginx-telemetry @ c242eacc | 2 projects + unknown bucket; counts, classes, p95, bytes correct             |
+| AC-03 | PASS (unit)     | tests/observability/live-visitors.test.js @ c242eacc                                | window boundary, duplicate, expiry, identity missing, cap → approximate      |
+| AC-04 | PASS (unit)     | tests/observability/resource-sampler.test.js @ f937ea99; existing collector tests   | counter deltas, reset protection, missing sample, project mapping            |
+| AC-05 | IN PROGRESS     | fake-Redis unit tests; real Redis in P7 workflow                                    | TTL 600 s and cap enforced in unit tests; no eviction-policy change          |
+| AC-06 | PASS (unit)     | tests/observability/history-store.test.js @ f937ea99                                | fresh+existing migration, rollup sums/histograms, crash rerun idempotent     |
+| AC-07 | PASS (unit)     | tests/observability/history-store.test.js @ f937ea99                                | frozen-time 7/90/365/365, purge never past checkpoint, disk guard            |
+| AC-08 | PASS (local)    | npx playwright test tests/browser/admin-ops.spec.js (20/20), axe light+dark         | traffic panel, drill-down, unknown/stale/empty states, range allowlist       |
+| AC-09 | REUSED+PASS     | existing live fragment/SSE tests; admin-ops spec 20/20                              | traffic rides the existing 15/30/60 fragment refresh and SSE                 |
+| AC-10 | PASS (unit)     | tests/observability/traffic-alerts.test.js 11/11                                    | sustain, min volume, dedup, stale feed no false clear, ack via existing path |
+| AC-11 | NOT STARTED     | Pending                                                                             | Pending                                                                      |
+| AC-12 | NOT STARTED     | Pending                                                                             | Pending                                                                      |
+| AC-13 | NOT STARTED     | Pending                                                                             | Pending                                                                      |
+| AC-14 | NOT STARTED     | Pending                                                                             | Pending                                                                      |
+| AC-15 | IN PROGRESS     | admin-traffic-routes 10/10 (auth, role, scope validation, CSRF on settings)         | security review pass in P8                                                   |
+| AC-16 | NOT STARTED     | Pending                                                                             | Pending                                                                      |
+| AC-17 | NOT STARTED     | Pending                                                                             | Pending                                                                      |
+| AC-18 | IN PROGRESS     | flags default off; backup/verify script tests                                       | rollback rehearsal in P7                                                     |
+| AC-19 | NOT STARTED     | Pending                                                                             | Pending                                                                      |
+| AC-20 | PASS (unit)     | admin-traffic-routes: settings audit + confirm on shorter retention                 | no new dependency (node:sqlite built in)                                     |
 
 ## Phase update format
 
@@ -81,3 +81,12 @@ Date/time UTC, phase, commit, completed/reused items, tests run and results, dec
 - Runtime: opened only with `OBSERVABILITY_HISTORY_ENABLED`; every failure is logged and isolated.
 - Sizing benchmark (temp file, 12 projects + platform + unknown, every scope with traffic every minute): 188 bytes/row; one day = 100,800 rows = 18.1 MiB; full 7/90/365 retention ≈ 158 MiB worst case.
 - Tests: `NODE_ENV=test node --test tests/observability/*.test.js tests/admin-ops/*.test.js tests/installer/*.test.js` 387/387 pass; eslint clean.
+
+### 2026-12-22 P4 admin and alerts
+
+- Web: `traffic.service.js` (overview rows), `traffic-history.service.js` (scope/range allowlist, charts from the Redis chart cache only), traffic panel in the `live?panels=` fragment set, drill-down `/admin/overview/traffic/:trafficScope` (1h–365d), settings section for observability retention and thresholds (shorter retention needs an explicit confirm; audited through the existing policy save).
+- Alerts (`alert-engine.js`): `monitoring:traffic` coverage rule (stale feed raises a coverage incident, not an outage), per-project `project:errors:<id>` and `project:latency:<id>` judged only above `minRequests`, `monitoring:history:disk`. Project alerts do not auto-clear while the feed is stale.
+- Drill-down label comes from the shared monitoring snapshot first, then the database.
+- Tests: traffic-alerts 11/11; admin-traffic-routes 10/10; `NODE_ENV=test node --test tests/admin-ops/*.test.js tests/observability/*.test.js tests/ui/*.test.js tests/admin/*.test.js` 888/888; `npx playwright test tests/browser/admin-ops.spec.js` 20/20 (axe light and dark). Assets build/verify/budget OK; eslint clean.
+- Failed attempts fixed: active range chip failed dark-theme contrast (4.41:1); it is now plain bold text with `aria-current`. Drill-down showed "Archived or removed project" when the project existed only in the snapshot.
+- Next: P5 capacity evidence.

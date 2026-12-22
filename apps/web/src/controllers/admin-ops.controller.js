@@ -6,6 +6,7 @@ import {
   DASHBOARD_TABLE_ROWS,
   HISTORY_RANGES,
   MONITORING_POLICY_LIMITS,
+  OBSERVABILITY_POLICY_LIMITS,
   OPTIONAL_COLLECTORS,
   OPTIONAL_DASHBOARD_WIDGETS,
   PlatformRole,
@@ -36,6 +37,11 @@ import {
   IncidentNotFoundError,
   acknowledgeIncident,
 } from '../services/admin-ops/incidents.service.js';
+import {
+  TrafficScopeError,
+  getTrafficHistory,
+  parseTrafficScope,
+} from '../services/admin-ops/traffic-history.service.js';
 import { getRedisConnection } from '../queue/client.js';
 import { subscribeChannel } from '../services/deploy-log-stream.js';
 import { acquireStreamSlot, releaseStreamSlot } from '../services/sse-limiter.js';
@@ -46,6 +52,7 @@ const LIVE_PANELS = new Set([
   'trends',
   'capacity',
   'apps',
+  'traffic',
   'consumers',
   'deployments',
   'services',
@@ -81,6 +88,39 @@ export const getAdminIndex = asyncHandler(async (req, res) => {
     layoutModifier: 'layout--wide',
     pageStyles: ['css/admin-ops.css'],
     pageScripts: ['js/admin-ops.js'],
+  });
+});
+
+/**
+ * Traffic and resource history for one project (or the platform or
+ * unattributed scope). Reads the worker's materialized chart series only.
+ */
+export const getTrafficDetail = asyncHandler(async (req, res) => {
+  let scope;
+  try {
+    scope = parseTrafficScope(String(req.params.trafficScope), String(req.query.range ?? '24h'));
+  } catch (error) {
+    if (!(error instanceof TrafficScopeError)) {
+      throw error;
+    }
+    return res.status(400).render('pages/error', {
+      title: 'Invalid request',
+      layout: 'layouts/main',
+      canRetry: false,
+      message: error.message,
+    });
+  }
+  const deps = req.app.locals.adminOpsDeps ?? {};
+  const history = await getTrafficHistory(scope, {
+    ...(deps.getMonitoringSnapshot ? { readSnapshot: deps.getMonitoringSnapshot } : {}),
+    ...(deps.trafficHistory ?? {}),
+  });
+  res.set('Cache-Control', 'no-store');
+  res.render('pages/admin/traffic-detail', {
+    title: `Traffic · ${history.label}`,
+    history,
+    layoutModifier: 'layout--wide',
+    pageStyles: ['css/admin-ops.css'],
   });
 });
 
@@ -371,6 +411,7 @@ function renderSettings(
     personalErrors: personalErrors ?? null,
     platformErrors: platformErrors ?? null,
     limits: MONITORING_POLICY_LIMITS,
+    observabilityLimits: OBSERVABILITY_POLICY_LIMITS,
     densities: DASHBOARD_DENSITIES,
     widgets: OPTIONAL_DASHBOARD_WIDGETS,
     refreshOptions: DASHBOARD_REFRESH_SECONDS,
