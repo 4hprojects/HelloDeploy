@@ -145,7 +145,11 @@ export async function openHistoryStore({
       db.exec('COMMIT');
       return result;
     } catch (error) {
-      db.exec('ROLLBACK');
+      // SQLite rolls back by itself on some errors (SQLITE_FULL among them);
+      // report the original cause, not the failed second rollback.
+      if (db.isTransaction) {
+        db.exec('ROLLBACK');
+      }
       throw error;
     }
   }

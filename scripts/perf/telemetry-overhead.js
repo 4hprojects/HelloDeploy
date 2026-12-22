@@ -87,6 +87,7 @@ pid ${dir}/nginx.pid;
 worker_processes 1;
 events {}
 http {
+  access_log ${dir}/logs/access.log;
   client_body_temp_path ${dir}/t; proxy_temp_path ${dir}/t; fastcgi_temp_path ${dir}/t;
   uwsgi_temp_path ${dir}/t; scgi_temp_path ${dir}/t;
   ${include}
@@ -95,11 +96,21 @@ http {
 `,
   );
   const nginx = spawn('nginx', ['-p', dir, '-c', join(dir, 'nginx.conf'), '-g', 'daemon off;'], {
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', 'inherit'],
   });
   try {
-    for (let i = 0; i < 100 && !(await get(port).catch(() => null)); i += 1) {
-      await sleep(50);
+    let isReady = false;
+    for (let i = 0; i < 100 && !isReady; i += 1) {
+      isReady = await get(port).then(
+        () => true,
+        () => false,
+      );
+      if (!isReady) {
+        await sleep(50);
+      }
+    }
+    if (!isReady) {
+      throw new Error('private nginx did not start');
     }
     const before = ingestPid ? readProc(ingestPid) : null;
     const latencies = await drive(port);
@@ -108,6 +119,7 @@ http {
     const pick = (q) => round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]);
     const run = {
       requests: sorted.length,
+      errors: latencies.errors,
       p50Ms: pick(0.5),
       p95Ms: pick(0.95),
       p99Ms: pick(0.99),
@@ -131,6 +143,7 @@ http {
     const samples = [];
     samples.rssSamples = [];
     const pending = [];
+    let errors = 0;
     const total = RATE * SECONDS;
     const started = performance.now();
     for (let i = 0; i < total; i += 1) {
@@ -140,13 +153,21 @@ http {
         await sleep(wait);
       }
       const sent = performance.now();
-      pending.push(get(targetPort, agent).then(() => samples.push(performance.now() - sent)));
+      pending.push(
+        get(targetPort, agent).then(
+          () => samples.push(performance.now() - sent),
+          () => {
+            errors += 1;
+          },
+        ),
+      );
       if (ingestPid && i % RATE === 0) {
         samples.rssSamples.push(readProc(ingestPid).rssBytes);
       }
     }
     await Promise.allSettled(pending);
     agent.destroy();
+    samples.errors = errors;
     return samples;
   }
 }

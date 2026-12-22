@@ -132,6 +132,7 @@ test(
         .get().integrity_check;
       store.close();
       assert.deepEqual([failed !== null, resumed, integrity], [true, true, 'ok']);
+      assert.match(failed, /full|disk/i);
       return { error: failed, integrity };
     });
   },

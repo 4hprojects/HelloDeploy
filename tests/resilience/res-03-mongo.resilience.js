@@ -175,7 +175,8 @@ test('RES-10: an evaluation during a MongoDB outage fails bounded and leaves no 
     clock.now += 310_000;
     await engine.evaluate(failing(clock.now), policy);
     await toxiproxy.setEnabled('mongo', false);
-    clock.now += 30_000;
+    // Past the once-a-minute lastSeen write, so this evaluation must write.
+    clock.now += 90_000;
     const started = Date.now();
     const outcome = await engine.evaluate(failing(clock.now), policy).then(
       () => 'resolved',
@@ -192,6 +193,8 @@ test('RES-10: an evaluation during a MongoDB outage fails bounded and leaves no 
     });
     assert.equal(active, 1);
     assert.ok(evaluateMs < 60_000, `evaluate took ${evaluateMs} ms`);
+    // The fault must have been exercised: a write failed or waited for server selection.
+    assert.ok(outcome !== 'resolved' || evaluateMs >= 5_000, `${outcome} in ${evaluateMs} ms`);
     return { outcome, evaluateMs, activeIncidents: active };
   });
 });

@@ -107,7 +107,9 @@ jobs:
         if: always()
         env:
           REDIS_URL: redis://127.0.0.1:6379
-        run: node scripts/perf/telemetry-overhead.js | tee resilience-report/overhead.json
+        run: |
+          set -o pipefail
+          node scripts/perf/telemetry-overhead.js | tee resilience-report/overhead.json
 
       - name: Teardown and verify nothing is left
         if: always()
