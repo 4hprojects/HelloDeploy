@@ -113,6 +113,8 @@ async function main() {
       HD_MAX_VUS: String(plan.vus),
       HD_MAX_RATE: String(plan.maxRate ?? 0),
       HD_SUMMARY_PATH: summaryPath,
+      // k6 connects to the addresses checked above, never a fresh lookup.
+      HD_HOST_PIN: `${target.hostname}=${pinnedAddress(target.addresses[0])}`,
     },
     timeoutSeconds: plan.durationSeconds + KILL_GRACE_SECONDS,
   });
@@ -173,4 +175,8 @@ function currentCommit() {
   } catch {
     return null;
   }
+}
+
+function pinnedAddress(address) {
+  return address.includes(':') ? `[${address}]` : address;
 }

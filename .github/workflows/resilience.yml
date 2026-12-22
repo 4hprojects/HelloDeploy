@@ -74,7 +74,7 @@ jobs:
           docker run -d --name res-toxiproxy \
             --network ${{ job.services.redis.network }} \
             -p 127.0.0.1:8474:8474 -p 127.0.0.1:26379:26379 -p 127.0.0.1:27018:27018 \
-            ghcr.io/shopify/toxiproxy:2.9.0
+            ghcr.io/shopify/toxiproxy:2.9.0@sha256:b44c283298cea49e2defaba1b3028783798346f2a926684e3a345fd8441af3b8
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8474/version && exit 0; sleep 1; done
           exit 1
 

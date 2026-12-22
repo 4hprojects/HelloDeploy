@@ -26,7 +26,7 @@ export class TrafficScopeError extends Error {
 
 /** Throws TrafficScopeError unless the scope is a project id or a known special scope. */
 export function parseTrafficScope(scopeId, range) {
-  if (!(OBJECT_ID.test(scopeId) || scopeId in SPECIAL_SCOPES)) {
+  if (!(OBJECT_ID.test(scopeId) || Object.hasOwn(SPECIAL_SCOPES, scopeId))) {
     throw new TrafficScopeError('Unknown traffic scope.');
   }
   if (!Object.hasOwn(OBSERVABILITY_RANGES, range)) {

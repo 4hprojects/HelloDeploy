@@ -4,6 +4,7 @@
 // stage gate and the load caps, then starts k6 with the variables read here.
 import http from 'k6/http';
 import { check, group, sleep } from 'k6';
+import { Rate } from 'k6/metrics';
 
 const config = JSON.parse(open('./profiles.json'));
 const PROFILE = __ENV.HD_PROFILE;
@@ -12,6 +13,8 @@ const MARKER = __ENV.HD_MARKER;
 const MAX_VUS = Number(__ENV.HD_MAX_VUS || 0);
 const MAX_RATE = Number(__ENV.HD_MAX_RATE || 0);
 const SUMMARY_PATH = __ENV.HD_SUMMARY_PATH;
+const HOST_PIN = __ENV.HD_HOST_PIN || '';
+const markerEchoed = new Rate('hd_marker_echoed');
 
 const profile = config.profiles[PROFILE];
 if (!profile || !BASE_URL || !MARKER || !SUMMARY_PATH) {
@@ -79,6 +82,9 @@ function scenario() {
 }
 
 const thresholds = { ...config.thresholds };
+// A response without the marker means the target is no longer the checked
+// test environment (for example after a DNS change): stop at once.
+thresholds.hd_marker_echoed = [{ threshold: 'rate>0.99', abortOnFail: true, delayAbortEval: '5s' }];
 // Hard stops: sustained errors or latency end the run early even when the
 // pass thresholds above would only mark it failed at the end.
 thresholds['http_req_failed'] = [
@@ -98,7 +104,10 @@ thresholds['http_req_duration'] = [
   },
 ];
 
+const [pinHost, pinAddress] = HOST_PIN.split('=');
+
 export const options = {
+  hosts: pinHost && pinAddress ? { [pinHost]: pinAddress } : {},
   scenarios: { [PROFILE]: scenario() },
   thresholds,
   maxRedirects: 0,
@@ -117,9 +126,11 @@ export default function run() {
   for (const route of ROUTES) {
     group(route.name, () => {
       const res = http.get(`${BASE_URL}${route.path}`, params(route.name));
+      const echoed = res.headers['X-Hellodeploy-Test-Environment'] === MARKER;
+      markerEchoed.add(echoed);
       check(res, {
         'status is 200': (r) => r.status === 200,
-        'marker echoed': (r) => r.headers['X-Hellodeploy-Test-Environment'] === MARKER,
+        'marker echoed': () => echoed,
         'expected body': (r) => typeof r.body === 'string' && r.body.includes(route.body),
       });
     });

@@ -67,6 +67,7 @@ test('RES-03: during a MongoDB outage the registry keeps its last good routes', 
   await scenario('RES-03', 'outage keeps routes', 'proxy disabled', async () => {
     const { insertedId } = await Project.collection.insertOne({
       platformSubdomain: 'res03-alpha',
+      slug: 'res03-alpha',
       status: 'active',
     });
     const subject = registry();
@@ -91,7 +92,11 @@ test('RES-03: the registry picks up new routes once MongoDB returns', async () =
     const name = `res03-beta-${Date.now()}`;
     const recoveryMs = await timeUntil(async () => {
       if ((await Project.collection.countDocuments({ platformSubdomain: name })) === 0) {
-        await Project.collection.insertOne({ platformSubdomain: name, status: 'active' });
+        await Project.collection.insertOne({
+          platformSubdomain: name,
+          slug: name,
+          status: 'active',
+        });
       }
       await subject.refresh();
       return subject.resolve(`${name}.apps.test`) !== 'unknown';
@@ -103,7 +108,11 @@ test('RES-03: the registry picks up new routes once MongoDB returns', async () =
 
 test('RES-03: 3 s of MongoDB latency slows the refresh but it still completes', async () => {
   await scenario('RES-03', 'latency 3000ms', 'latency 3000ms downstream', async () => {
-    await Project.collection.insertOne({ platformSubdomain: 'res03-slow', status: 'active' });
+    await Project.collection.insertOne({
+      platformSubdomain: 'res03-slow',
+      slug: 'res03-slow',
+      status: 'active',
+    });
     const subject = registry();
     await toxiproxy.addToxic('mongo', {
       type: 'latency',

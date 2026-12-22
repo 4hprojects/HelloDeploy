@@ -222,6 +222,11 @@ describe('admin traffic views', () => {
     assert.equal(res.status, 400);
   });
 
+  it('rejects an inherited object key as a traffic scope', async () => {
+    const res = await get(live, '/admin/overview/traffic/constructor');
+    assert.equal(res.status, 400);
+  });
+
   it('rejects a range outside the allowlist', async () => {
     const res = await get(live, `/admin/overview/traffic/${P1}?range=10y`);
     assert.equal(res.status, 400);

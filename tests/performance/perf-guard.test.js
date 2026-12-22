@@ -52,6 +52,25 @@ test('a host under the configured deployment domain is refused', async () => {
   assert.equal(await refusal(target('https://x.apps.example.test', { env })), 'PLATFORM_TARGET');
 });
 
+test('a trailing dot does not escape the configured domain check', async () => {
+  const env = { DEPLOYMENT_DOMAIN: 'apps.example.test' };
+  assert.equal(await refusal(target('https://x.apps.example.test.', { env })), 'PLATFORM_TARGET');
+});
+
+test('an IPv4-mapped loopback address counts as loopback', async () => {
+  const options = { resolveHost: resolvesTo('::ffff:7f00:1') };
+  assert.equal(await refusal(target('https://staging.example.test', options)), 'LOCAL_TARGET');
+});
+
+test('the unspecified address counts as this machine', async () => {
+  const options = { resolveHost: resolvesTo('0.0.0.0') };
+  assert.equal(await refusal(target('https://staging.example.test', options)), 'LOCAL_TARGET');
+});
+
+test('an accepted target returns the checked addresses for pinning', async () => {
+  assert.deepEqual((await target('https://staging.example.test')).addresses, ['203.0.113.10']);
+});
+
 test('a base URL with a path is refused', async () => {
   assert.equal(await refusal(target('https://staging.example.test/admin')), 'BAD_URL');
 });

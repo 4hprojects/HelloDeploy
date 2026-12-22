@@ -79,12 +79,12 @@ export async function validateTarget(
       'The base URL must be an origin only: no credentials, path, query or fragment.',
     );
   }
-  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const hostname = normalizeHost(url.hostname);
   if (PLATFORM_NAMES.test(hostname)) {
     throw new PerfGuardError('PLATFORM_TARGET', 'Refused: the target is a platform domain.');
   }
   for (const domain of [env.PLATFORM_DOMAIN, env.DEPLOYMENT_DOMAIN].filter(Boolean)) {
-    const bare = domain.toLowerCase().replace(/:\d+$/, '');
+    const bare = normalizeHost(domain.replace(/:\d+$/, ''));
     if (bare && (hostname === bare || hostname.endsWith(`.${bare}`))) {
       throw new PerfGuardError(
         'PLATFORM_TARGET',
@@ -93,7 +93,7 @@ export async function validateTarget(
     }
   }
 
-  const addresses = (await resolveHost(hostname)).map((entry) => entry.address);
+  const addresses = (await resolveHost(hostname)).map((entry) => normalizeAddress(entry.address));
   if (addresses.length === 0) {
     throw new PerfGuardError('UNRESOLVED', 'The target host did not resolve.');
   }
@@ -111,23 +111,23 @@ export async function validateTarget(
         'Refused: loopback targets are allowed only on a GitHub-hosted runner (this machine may host production).',
       );
     }
-    return { url, hostname, isLoopback: true };
+    return { url, hostname, addresses, isLoopback: true };
   }
 
-  const local = new Set(localAddresses());
+  const local = new Set(localAddresses().map(normalizeAddress));
   if (addresses.some((address) => local.has(address))) {
     throw new PerfGuardError(
       'LOCAL_TARGET',
       'Refused: the target resolves to an address of this machine.',
     );
   }
-  if (!allowlist.map((h) => h.trim().toLowerCase()).includes(hostname)) {
+  if (!allowlist.map(normalizeHost).includes(hostname)) {
     throw new PerfGuardError(
       'NOT_ALLOWLISTED',
       'Refused: the target host is not in PERF_TARGET_ALLOWLIST.',
     );
   }
-  return { url, hostname, isLoopback: false };
+  return { url, hostname, addresses, isLoopback: false };
 }
 
 /**
@@ -401,8 +401,36 @@ function toMarkdown(report, checksum) {
   return lines.join('\n');
 }
 
+/** Lower case, no brackets, no trailing dot: one spelling per host. */
+export function normalizeHost(host) {
+  return String(host)
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '');
+}
+
+/** IPv4-mapped IPv6 (both spellings) becomes plain IPv4 before any comparison. */
+export function normalizeAddress(address) {
+  const value = String(address).toLowerCase();
+  const dotted = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(value);
+  if (dotted) {
+    return dotted[1];
+  }
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(value);
+  if (hex) {
+    const high = parseInt(hex[1], 16);
+    const low = parseInt(hex[2], 16);
+    return [high >> 8, high & 255, low >> 8, low & 255].join('.');
+  }
+  return value;
+}
+
+// Loopback plus the unspecified addresses, which also reach this machine.
 function isLoopbackAddress(address) {
-  return address === '::1' || address.startsWith('127.') || address === '::ffff:127.0.0.1';
+  return (
+    address === '::1' || address === '::' || address.startsWith('127.') || address.startsWith('0.')
+  );
 }
 
 function listLocalAddresses() {
