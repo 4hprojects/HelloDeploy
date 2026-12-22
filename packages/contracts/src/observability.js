@@ -11,7 +11,6 @@
 
 export const OBSERVABILITY_SCHEMA_VERSION = 1;
 export const OBS_KEY_PREFIX = 'obs:v1';
-export const TRAFFIC_LIVE_KEY = `${OBS_KEY_PREFIX}:traffic:live`;
 export const OBS_REPORTS_KEY = `${OBS_KEY_PREFIX}:reports`;
 export const ACTIVE_WINDOW_SECONDS = 300;
 // The visitor set outlives its window so a quiet project reads 0, not unknown,

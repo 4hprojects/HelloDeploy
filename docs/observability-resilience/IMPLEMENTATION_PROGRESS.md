@@ -70,3 +70,14 @@ Date/time UTC, phase, commit, completed/reused items, tests run and results, dec
 - Tests: `NODE_ENV=test node --test tests/admin-ops/*.test.js tests/observability/*.test.js tests/worker/*.test.js` 739/739, twice. `tests/installer/install-telemetry.test.js` 4/4. `nginx-telemetry.test.js` runs a private unprivileged nginx in a temp dir with the shipped template (system nginx untouched).
 - Flake fixed: the nginx e2e test asserted the last closed minute, which is empty when the run straddles a minute boundary; it now asserts the 5-minute window.
 - Decisions: D22, D23.
+
+### 2026-12-22 P3 history
+
+- `apps/worker/src/observability/history-store.js`: `node:sqlite` (lazy import, so where it is missing the store fails to open and the worker continues). WAL, `busy_timeout`, file mode 0600, versioned migration 1 (traffic/ingest/resource buckets, rollup checkpoints, performance reports). Idempotent upserts; hour/day rollups over finalized intervals (2 min lag) in transactions with checkpoints; bounded batched purge, never past the rollup checkpoint; free-space guard (`OBSERVABILITY_HISTORY_MIN_FREE_MB`).
+- `resource-sampler.js`: host and project gauges per minute from collector snapshots, including project network rates from counter deltas with reset protection.
+- `chart-cache.js`: bounded series (≤1000 points) per range and scope, written to Redis with TTLs of 300/1800/7200 s; uncovered buckets become gap points.
+- `history-service.js`: maintenance at most once a minute; status published as `snapshot.history`.
+- `scripts/observability/history-backup.js`: online backup plus read-only `integrity_check`; restore procedure documented in the header.
+- Runtime: opened only with `OBSERVABILITY_HISTORY_ENABLED`; every failure is logged and isolated.
+- Sizing benchmark (temp file, 12 projects + platform + unknown, every scope with traffic every minute): 188 bytes/row; one day = 100,800 rows = 18.1 MiB; full 7/90/365 retention ≈ 158 MiB worst case.
+- Tests: `NODE_ENV=test node --test tests/observability/*.test.js tests/admin-ops/*.test.js tests/installer/*.test.js` 387/387 pass; eslint clean.

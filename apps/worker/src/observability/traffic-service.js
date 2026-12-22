@@ -112,7 +112,7 @@ export function createTrafficService({
       if (closed.ingest.length > 0) {
         dropsSinceClose = 0;
         pruneListening();
-        await onMinutesClosed(closed);
+        await onMinutesClosed(closed, (scopeId) => visitors.read(scopeId).visitors);
       }
     } catch (error) {
       logger.warn('Observability: traffic tick failed', { error: error.message });
