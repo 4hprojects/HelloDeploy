@@ -78,6 +78,13 @@
       <li><strong>Product and performance events</strong> — allowlisted account, project, deployment milestone counts and bounded LCP, INP, and CLS measurements. These first-party events may include an account or project identifier when you are signed in, but never an IP address, repository name, URL, credential, environment value, or secret.</li>
     </ul>
 
+    <h3>Traffic to hosted applications</h3>
+    <ul>
+      <li><strong>Request measurements</strong> — to report traffic for hosted projects, HelloDeploy&rsquo;s ingress records, for each request, the status code, response time and byte counts against the project that served it. No paths, query strings, referrers or cookies are recorded.</li>
+      <li><strong>Active-visitor estimate</strong> — to estimate how many visitors were active in the last five minutes, the visitor&rsquo;s IP address and browser user agent are combined with a secret key into a one-way hash. The key is held only in memory and replaced every day. The hash is kept for at most ten minutes. The IP address and user agent are never written to disk or stored.</li>
+      <li><strong>Traffic history</strong> — historical reports keep only aggregate counts.</li>
+    </ul>
+
     <h3>Learning Hub (blog) data</h3>
     <ul>
       <li><strong>Article views</strong> — when you open an article, keyed hashes of your session identifier and of your IP address are kept in our cache for 30 minutes so a reload does not count twice. Only a total per article is stored. No IP address, account, or session identifier is stored with the count.</li>
@@ -101,6 +108,7 @@
         <tr><td data-label="Purpose">Sign in with Google, if you choose it</td><td data-label="Data used">Google identity</td><td data-label="Legal basis">Your choice to use it; you can sign in with a password instead (consent)</td></tr>
         <tr><td data-label="Purpose">Prevent abuse, rate-limit requests, investigate security incidents, and keep audit records</td><td data-label="Data used">IP address, audit events, Turnstile results</td><td data-label="Legal basis">Our legitimate interest in keeping the platform and its users safe</td></tr>
         <tr><td data-label="Purpose">Improve build reliability and understand how the product is used</td><td data-label="Data used">Anonymized deployment records and project activity, product and performance events</td><td data-label="Legal basis">Our legitimate interest in improving the service</td></tr>
+        <tr><td data-label="Purpose">Report traffic, errors, and response times for hosted projects</td><td data-label="Data used">Request measurements, one-way visitor hashes held for at most ten minutes, aggregate counts</td><td data-label="Legal basis">Our legitimate interest in operating the platform and showing project owners how their applications perform</td></tr>
         <tr><td data-label="Purpose">Count blog readers and share clicks</td><td data-label="Data used">Keyed hashes held for 30 minutes, per-article totals</td><td data-label="Legal basis">Our legitimate interest in knowing which articles help readers</td></tr>
         <tr><td data-label="Purpose">Report breaches and answer lawful requests from authorities</td><td data-label="Data used">Only the data a specific obligation requires</td><td data-label="Legal basis">Legal obligation</td></tr>
       </tbody>
@@ -125,6 +133,8 @@
         <tr><td data-label="Data type">Refused blog comment submissions</td><td data-label="Retention period">7 days, then automatically deleted</td></tr>
         <tr><td data-label="Data type">Blog comment reports</td><td data-label="Retention period">90 days, then automatically deleted</td></tr>
         <tr><td data-label="Data type">Article view deduplication</td><td data-label="Retention period">30 minutes</td></tr>
+        <tr><td data-label="Data type">Visitor hashes for hosted-application traffic</td><td data-label="Retention period">At most 10 minutes</td></tr>
+        <tr><td data-label="Data type">Aggregate traffic counts for hosted applications</td><td data-label="Retention period">By default, per-minute totals for 7 days, hourly totals for 90 days, daily totals for 365 days</td></tr>
       </tbody>
     </table>
 
