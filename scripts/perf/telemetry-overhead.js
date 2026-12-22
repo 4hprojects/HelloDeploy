@@ -66,7 +66,9 @@ results.valid = received >= results.withTelemetry.requests * 0.95;
 results.telemetryReceived = received;
 console.log(JSON.stringify(results, null, 2));
 if (!results.valid) {
-  console.error(`[overhead] invalid: ingest received ${received} of ${results.withTelemetry.requests}`);
+  console.error(
+    `[overhead] invalid: ingest received ${received} of ${results.withTelemetry.requests}`,
+  );
   process.exitCode = 1;
 }
 
