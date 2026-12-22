@@ -88,3 +88,42 @@ Total 47–81 focused hours, against the package estimate of 61–116.
 Migration and rollback: all changes are additive. New flags default off, which keeps behaviour unchanged. SQLite is a new file. Rollback is to turn the flags off, remove the nginx telemetry conf and reload nginx. Mongo data and schema are untouched.
 
 Unavailable access: sudo, staging, an external generator, a production nginx reload, and a local Docker runtime for tests (read-only by policy).
+
+## Final re-audit (P8, 2026-12-22, branch head `b1e6e629`, PR #259)
+
+### Result
+
+Review-ready, **not production-ready**: AC-13 (staged 100/250/500 VU capacity runs) is BLOCKED on OA-03, and production enablement waits on OA-04, OA-06, OA-07 and OA-08. 19 of 20 acceptance criteria pass with evidence in `IMPLEMENTATION_PROGRESS.md`. Production is unchanged.
+
+### Findings from the P0 audit
+
+| ID  | Status       | How it was handled                                                                                                                                                               |
+| --- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H1  | Mitigated    | No load or fault traffic ran on this host. Perf and resilience run on GitHub-hosted runners; the k6 guard refuses this machine, loopback outside CI and production (marker echo) |
+| H2  | Met          | Ingest at 200 req/s: 1.65 % of one core, no measurable RSS increase (budget 5 %, 64 MiB). Existing collector unchanged at 0.05 % of host CPU                                     |
+| H3  | Open (OA-07) | nginx include ships in the repo with an installer that runs `nginx -t` and restores on failure; not applied                                                                      |
+| H4  | Open (OA-04) | Privacy disclosure drafted in OWNER_ACTIONS; not published; traffic stays off until approved                                                                                     |
+| M1  | Met          | `node:sqlite` loaded lazily behind one module; history off or failing leaves live monitoring working                                                                             |
+| M2  | Met          | UDP loss is reported (ingest counters, host `UdpRcvbufErrors`, uncovered minutes). RES-08 measured the restart loss, including nginx's one extra lost record                     |
+| M3  | Met          | `obs:v1:*` keys all expire (RES-01 SCAN check), visitor sets capped, no keyspace scans, no Redis config changes; flush skipped while Redis is not ready                          |
+| M4  | Met          | Mongo host history untouched; SQLite added beside it                                                                                                                             |
+| M5  | Met          | Web reads only bounded Redis copies (charts, reports, disk forecast); it never opens the SQLite file                                                                             |
+| L1  | Met          | Coverage footnote in the traffic panel                                                                                                                                           |
+| L2  | Met          | Listener bound to 127.0.0.1, foreign sources dropped, size and rate caps, schema validation, `$server_name` attribution                                                          |
+
+### New findings during implementation (all fixed)
+
+- A Redis outage stalled the traffic tick and kept the last visitor count as current (shared connection queues commands). Fixed by a readiness check and a 2 s flush bound; RES-01 verifies.
+- A MongoDB outage blocked the traffic tick for the 10 s server-selection timeout on every registry refresh. Fixed by a non-blocking, de-duplicated refresh; RES-03 verifies.
+- A locked SQLite file blocked the worker's event loop for 2 s. Busy timeout cut to 250 ms; RES-02 verifies.
+- A disk-full write reported a misleading rollback error. Fixed; RES-02 verifies the real cause.
+- CodeQL `js/polynomial-redos` on the upstream-time split. Fixed.
+- Security review Medium (k6 DNS rebinding window) and Lows. Fixed (D28).
+
+### Residual risks and gaps
+
+- No verified capacity figure exists. VU results from CI are co-located smoke evidence only.
+- The overhead figures come from one GitHub runner, not from this host under real traffic. Re-check `npm run monitoring:overhead` and the worker's RSS after OA-08.
+- `node:sqlite` is still experimental in Node 22 (prints an ExperimentalWarning). A Node upgrade should re-run `tests/observability/history-*.test.js`.
+- Cloudflare cache hits never reach nginx, so they are not counted.
+- A worker restart loses the telemetry sent during the gap, plus one record.
