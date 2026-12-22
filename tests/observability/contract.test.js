@@ -56,6 +56,15 @@ test('several upstream attempts are summed', () => {
   assert.equal(parseTelemetryRecord(record({ urt: '0.010, 0.020' })).event.upstreamMs, 30);
 });
 
+test('upstream attempts separated by a colon are summed', () => {
+  assert.equal(parseTelemetryRecord(record({ urt: '0.010 : 0.020' })).event.upstreamMs, 30);
+});
+
+test('an implausibly long upstream list is not parsed', () => {
+  const padded = `0.010${' '.repeat(2000)},0.020`;
+  assert.equal(parseTelemetryRecord(record({ urt: padded })).event?.upstreamMs ?? null, null);
+});
+
 test('an out-of-range status is rejected', () => {
   assert.equal(parseTelemetryRecord(record({ status: '999' })).reason, 'bad-status');
 });

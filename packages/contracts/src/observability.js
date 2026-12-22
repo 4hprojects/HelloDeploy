@@ -125,6 +125,8 @@ const HOSTNAME_PATTERN =
 const NGINX_DECIMAL = /^\d{1,7}(\.\d{1,6})?$/;
 const NGINX_INTEGER = /^\d{1,13}$/;
 const NGINX_EPOCH = /^\d{9,11}\.\d{3}$/;
+// nginx tries at most a handful of upstreams; anything longer is not a real record.
+const MAX_UPSTREAM_CHARS = 128;
 
 function readSeconds(raw) {
   if (typeof raw !== 'string' || !NGINX_DECIMAL.test(raw)) {
@@ -139,10 +141,10 @@ function readSeconds(raw) {
  * spent waiting on upstreams.
  */
 function readUpstreamSeconds(raw) {
-  if (typeof raw !== 'string' || raw === '' || raw === '-') {
+  if (typeof raw !== 'string' || raw === '' || raw === '-' || raw.length > MAX_UPSTREAM_CHARS) {
     return null;
   }
-  const parts = raw.split(/\s*[,:]\s*/);
+  const parts = raw.split(/[,:]/).map((part) => part.trim());
   let total = 0;
   for (const part of parts) {
     const value = readSeconds(part);
