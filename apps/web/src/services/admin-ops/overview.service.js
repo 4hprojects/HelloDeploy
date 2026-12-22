@@ -14,6 +14,7 @@ import { toActionLabel } from '../audit-search.service.js';
 import { getBuilderStatus } from '../builder-control.service.js';
 import { collectServerStats } from '../server-stats.service.js';
 import { buildCapacity } from './capacity.js';
+import { buildCapacityEvidence, getPerformanceReports } from './capacity-evidence.service.js';
 import { buildLineChart, buildSparkline } from './charts.js';
 import { getDeploymentActivity } from './deployments.service.js';
 import { getHistory } from './history.service.js';
@@ -26,6 +27,7 @@ import {
   toneForPercent,
 } from './format.js';
 import { getMonitoringSnapshot, getRawSamples, metricValue } from './snapshot.service.js';
+import { buildTraffic } from './traffic.service.js';
 
 const ROLE_LABEL = {
   [ContainerRole.ACTIVE]: 'Live release',
@@ -51,6 +53,7 @@ export async function buildOverview({ policy, preferences, deps = {} } = {}) {
   const loadResolved = deps.listRecentlyResolved ?? listRecentlyResolved;
   const loadHistory = deps.getHistory ?? getHistory;
   const loadClosures = deps.getPendingClosures ?? getPendingClosures;
+  const loadReports = deps.getPerformanceReports ?? getPerformanceReports;
   const builderEnabled = deps.builderControlEnabled ?? env.BUILDER_CONTROL_ENABLED;
   const now = deps.now ?? new Date();
   const rangeKey = preferences?.historyRange ?? '1h';
@@ -65,6 +68,7 @@ export async function buildOverview({ policy, preferences, deps = {} } = {}) {
     resolved,
     history,
     closures,
+    reports,
   ] = await Promise.all([
     settle(loadCounts()),
     settle(loadServer()),
@@ -76,6 +80,7 @@ export async function buildOverview({ policy, preferences, deps = {} } = {}) {
     settle(loadResolved({ now })),
     settle(loadHistory(rangeKey, { now })),
     settle(loadClosures()),
+    settle(loadReports()),
   ]);
   const snapshotState = monitoring ?? {
     snapshot: null,
@@ -90,6 +95,9 @@ export async function buildOverview({ policy, preferences, deps = {} } = {}) {
   const apps = buildApps(snapshotState, preferences);
   const builder = buildBuilder({ builderEnabled, builderStatus, snapshot });
   const capacity = buildCapacity(snapshotState, policy);
+  capacity.evidence = buildCapacityEvidence(
+    reports ?? { available: false, reason: 'The report list could not be read', reports: [] },
+  );
 
   return {
     generatedAt: now.toISOString(),
@@ -111,6 +119,7 @@ export async function buildOverview({ policy, preferences, deps = {} } = {}) {
     trends: buildTrends({ rawSamples, preferences, snapshot, now, history }),
     consumers: buildConsumers(snapshotState, preferences),
     apps,
+    traffic: buildTraffic(snapshotState, preferences),
     services,
     builder,
     deployments,

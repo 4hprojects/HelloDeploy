@@ -1,0 +1,37 @@
+<% const _h = history; %>
+<% const _rangeLabel = { '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', '365d': 'Last 365 days' }; %>
+<div class="ops ops--compact">
+  <header class="ops-header">
+    <div class="ops-header__title">
+      <h1 class="ops-header__heading">Traffic · <%= _h.label %></h1>
+    </div>
+    <div class="ops-header__actions">
+      <a href="/admin" class="button button--secondary button--sm">Back to overview</a>
+    </div>
+  </header>
+  <nav aria-label="History range">
+    <ul class="ops-chips" role="list">
+      <% _h.ranges.forEach((range) => { %>
+      <li class="ops-chip"><% if (range === _h.range) { %><strong aria-current="page"><%= _rangeLabel[range] %></strong><% } else { %><a href="?range=<%= range %>"><%= _rangeLabel[range] %></a><% } %></li>
+      <% }) %>
+    </ul>
+  </nav>
+  <% if (!_h.available) { %>
+  <p class="ops-empty"><%= _h.reason %>.</p>
+  <% } else { %>
+  <p class="ops-footnote">Per-<%= _h.resolution %> history from the worker's long-term store, generated <%- include('../../partials/admin-ops/time', { at: _h.generatedAt }) %>. <% if (_h.gapCount > 0) { %><%= _h.gapCount %> interval<%= _h.gapCount === 1 ? '' : 's' %> without telemetry coverage are shown as breaks, not zeros. <% } %>Requests are counted at nginx; Cloudflare cache hits are not included.</p>
+  <div class="ops-charts">
+    <%- include('../../partials/admin-ops/chart', { chart: _h.charts.rate, title: 'Request rate', format: 'number', rangeLabel: _rangeLabel[_h.range] }) %>
+    <%- include('../../partials/admin-ops/chart', { chart: _h.charts.latency, title: 'Response time at nginx', format: 'ms', rangeLabel: _rangeLabel[_h.range] }) %>
+    <%- include('../../partials/admin-ops/chart', { chart: _h.charts.errors, title: 'HTTP error rate', format: 'percent', rangeLabel: _rangeLabel[_h.range] }) %>
+    <%- include('../../partials/admin-ops/chart', { chart: _h.charts.visitors, title: 'Active visitors (five-minute estimate, not daily uniques)', format: 'number', rangeLabel: _rangeLabel[_h.range] }) %>
+    <%- include('../../partials/admin-ops/chart', { chart: _h.charts.bandwidth, title: 'Bandwidth out', format: 'bitrate', rangeLabel: _rangeLabel[_h.range] }) %>
+    <% if (_h.resourceCharts && _h.resourceCharts.cpu) { %>
+    <%- include('../../partials/admin-ops/chart', { chart: _h.resourceCharts.cpu, title: 'Container CPU (% of host)', format: 'percent', rangeLabel: _rangeLabel[_h.range] }) %>
+    <% } %>
+    <% if (_h.resourceCharts && _h.resourceCharts.memory) { %>
+    <%- include('../../partials/admin-ops/chart', { chart: _h.resourceCharts.memory, title: 'Container memory', format: 'bytes', rangeLabel: _rangeLabel[_h.range] }) %>
+    <% } %>
+  </div>
+  <% } %>
+</div>

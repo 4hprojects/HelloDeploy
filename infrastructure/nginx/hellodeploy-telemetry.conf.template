@@ -1,0 +1,17 @@
+# hellodeploy-managed: per-project traffic telemetry (observability framework)
+# Installed by infrastructure/nginx/install-telemetry.sh into /etc/nginx/conf.d/.
+#
+# One JSON object per request goes to the worker over loopback UDP syslog.
+# Nothing is written to disk. Fields: completion time, the matched server name
+# (not the client Host header), status, request and upstream time, request and
+# response bytes, and the visitor address and user agent. The worker hashes the
+# last two into an ephemeral token and discards them. Paths, query strings,
+# referrers and cookies are never logged. The existing access_log is unchanged.
+# If the worker is not listening, nginx drops the datagram and serves as usual.
+log_format hd_telemetry escape=json
+    '{"t":"$msec","host":"$server_name","status":"$status",'
+    '"rt":"$request_time","urt":"$upstream_response_time",'
+    '"bin":"$request_length","bout":"$bytes_sent",'
+    '"ip":"$http_cf_connecting_ip","ua":"$http_user_agent"}';
+
+access_log syslog:server=127.0.0.1:{{PORT}},facility=local7,tag=hd,severity=info,nohostname hd_telemetry;

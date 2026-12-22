@@ -230,6 +230,23 @@ export function observe(snapshot, policy) {
     });
   }
 
+  observations.push(...observeTraffic(snapshot, policy));
+
+  const history = snapshot.history;
+  if (history?.enabled) {
+    observations.push({
+      fingerprint: 'monitoring:history:disk',
+      rule: 'monitoring.history',
+      scope: 'platform',
+      title: 'Traffic history writes are paused: low disk space',
+      detail: history.diskGuarded ? `${history.skippedWrites} writes skipped` : null,
+      href: '/admin',
+      level: history.diskGuarded ? 'warning' : null,
+      clear: !history.diskGuarded,
+      sustainSeconds: 0,
+    });
+  }
+
   const queue = snapshot.queue;
   if (queue) {
     const stalled = queue.waiting > 0 && queue.active === 0 && !queue.paused;
@@ -243,6 +260,127 @@ export function observe(snapshot, policy) {
       level: stalled ? 'warning' : null,
       clear: !stalled,
       sustainSeconds: QUEUE_STALL_SECONDS,
+    });
+  }
+  return observations;
+}
+
+const TRAFFIC_STALE_MS = 3 * 60_000;
+
+/** True when the traffic feed is listening and its last closed minute is recent. */
+export function isTrafficFeedHealthy(snapshot) {
+  const traffic = snapshot.traffic;
+  if (!traffic?.enabled || traffic.paused || !traffic.listening) {
+    return false;
+  }
+  if (!traffic.latestMinute) {
+    return false;
+  }
+  const minuteEnd = Date.parse(traffic.latestMinute.startedAt) + 60_000;
+  return Date.parse(snapshot.collectedAt) - minuteEnd <= TRAFFIC_STALE_MS;
+}
+
+/**
+ * Per-project error-rate and p95 rules over the last five closed minutes,
+ * judged only with at least `minRequests` requests. A missing or stale feed
+ * opens a coverage incident instead and leaves project incidents untouched,
+ * so lost telemetry never reads as an application outage or a recovery.
+ */
+export function observeTraffic(snapshot, policy) {
+  const traffic = snapshot.traffic;
+  if (!traffic?.enabled || traffic.paused) {
+    return [];
+  }
+  const healthy = isTrafficFeedHealthy(snapshot);
+  const startedAt = Date.parse(traffic.since);
+  const warmingUp =
+    !traffic.latestMinute && Date.parse(snapshot.collectedAt) - startedAt < TRAFFIC_STALE_MS;
+  const observations = [
+    {
+      fingerprint: 'monitoring:traffic',
+      rule: 'monitoring.traffic',
+      scope: 'platform',
+      title: 'Traffic telemetry is not arriving',
+      detail: healthy
+        ? null
+        : traffic.listening
+          ? 'No recent closed minute from the nginx feed'
+          : 'The telemetry listener is not running',
+      href: '/admin',
+      ...(warmingUp ? { unknown: true } : {}),
+      level: healthy ? null : 'warning',
+      clear: healthy,
+      sustainSeconds: (snapshot.intervals?.resourceSeconds ?? 15) * 2,
+    },
+  ];
+  if (!healthy) {
+    return observations;
+  }
+  const t = policy.observability.thresholds;
+  const names = new Map((snapshot.apps ?? []).map((app) => [app.projectId, app.slug]));
+  for (const scope of traffic.scopes ?? []) {
+    if (scope.scopeId === 'unknown') {
+      continue;
+    }
+    const label = names.get(scope.scopeId) ?? (scope.scopeId === 'platform' ? 'Platform' : null);
+    if (!label) {
+      continue;
+    }
+    const window = scope.window5m;
+    const judged = window.requests >= t.minRequests;
+    const href = `/admin/overview/traffic/${scope.scopeId}`;
+    const rate = (rule, value, unit, title, detail) => {
+      if (!judged || typeof value !== 'number') {
+        return { unknown: true };
+      }
+      let level = null;
+      if (value >= rule.critical) {
+        level = 'critical';
+      } else if (value >= rule.warning) {
+        level = 'warning';
+      }
+      return {
+        level,
+        clear: value < rule.clear,
+        value,
+        unit,
+        threshold: rule.warning,
+        sustainSeconds: rule.sustainSeconds,
+        title,
+        detail,
+      };
+    };
+    observations.push({
+      fingerprint: `project:errors:${scope.scopeId}`,
+      rule: 'project.errors',
+      scope: 'project',
+      entityId: scope.scopeId,
+      entityLabel: label,
+      href,
+      title: `${label} is returning server errors`,
+      ...rate(
+        t.errorRate,
+        window.error5xxPercent,
+        '%',
+        `${label} is returning server errors`,
+        `${window.error5xxPercent}% 5xx over ${window.requests} requests (5 min)`,
+      ),
+    });
+    observations.push({
+      fingerprint: `project:latency:${scope.scopeId}`,
+      rule: 'project.latency',
+      scope: 'project',
+      entityId: scope.scopeId,
+      entityLabel: label,
+      href,
+      title: `${label} is responding slowly`,
+      ...rate(
+        t.latencyP95,
+        window.p95Ms,
+        'ms',
+        `${label} is responding slowly`,
+        `p95 ${window.p95Ms} ms over ${window.requests} requests (5 min)`,
+      ),
     });
   }
   return observations;
@@ -444,13 +582,15 @@ export function createAlertEngine({
         seen.add(observation.fingerprint);
         await step(observation, policy, nowMs);
       }
-      // A project or disk that is gone has nothing left to alert on.
+      // A project or disk that is gone has nothing left to alert on. A project
+      // with no traffic left is cleared only while the feed itself is healthy.
+      const clearable = ['app.health', 'container.memory', 'host.disk'];
+      if (isTrafficFeedHealthy(snapshot)) {
+        clearable.push('project.errors', 'project.latency');
+      }
       for (const fingerprint of [...open.keys()]) {
         const rule = open.get(fingerprint).rule;
-        if (
-          !seen.has(fingerprint) &&
-          ['app.health', 'container.memory', 'host.disk'].includes(rule)
-        ) {
+        if (!seen.has(fingerprint) && clearable.includes(rule)) {
           await resolveIncident(fingerprint, 'cleared', policy);
         }
       }

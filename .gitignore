@@ -36,6 +36,7 @@ Thumbs.db
 coverage/
 playwright-report/
 test-results/
+perf-reports/
 
 # Temporary build artifacts
 /var/lib/hellodeploy/

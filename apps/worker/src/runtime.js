@@ -58,6 +58,10 @@ import {
 import { createAlertEngine } from './monitoring/alert-engine.js';
 import { createHistoryWriter } from './monitoring/history.js';
 import { setAlertReporter } from './monitoring/registry.js';
+import { createHistoryService } from './observability/history-service.js';
+import { openHistoryStore } from './observability/history-store.js';
+import { createRouteRegistry } from './observability/route-registry.js';
+import { createTrafficService } from './observability/traffic-service.js';
 
 logger.info('Worker: starting HelloDeploy deployment worker', {
   nodeEnv: env.NODE_ENV,
@@ -334,6 +338,9 @@ containerUptimeInterval.unref();
 // Runs whether or not anyone has the dashboard open; failures stay inside
 // the collector and never reach the deployment queue.
 let stopMonitoring = () => {};
+let trafficService = null;
+let historyService = null;
+let historyStore = null;
 const monitoringCollector = env.MONITORING_COLLECTOR_ENABLED
   ? createMonitoringCollector({
       redis,
@@ -348,6 +355,16 @@ const monitoringCollector = env.MONITORING_COLLECTOR_ENABLED
           const counts = await queue.getJobCounts('waiting', 'active', 'delayed');
           return { ...counts, paused: await queue.isPaused() };
         },
+        readTraffic: () =>
+          trafficService?.summarize() ?? {
+            enabled: false,
+            reason: 'Traffic telemetry is off (OBSERVABILITY_TRAFFIC_ENABLED)',
+          },
+        readHistory: () =>
+          historyService?.status() ?? {
+            enabled: false,
+            reason: 'Long-term history is off (OBSERVABILITY_HISTORY_ENABLED)',
+          },
       },
     })
   : null;
@@ -364,9 +381,57 @@ if (monitoringCollector) {
       const policy = await monitoringCollector.getPolicy();
       await history.record(toRawSample(snapshot), policy);
       await alerts.evaluate(snapshot, policy);
+      await historyService?.recordSnapshot(snapshot, policy).catch((error) => {
+        logger.warn('Observability: history snapshot failed', { error: error.message });
+      });
     },
   });
   logger.info('Worker: monitoring collector started');
+}
+
+// Long-term SQLite history. Off by default; if the database cannot be opened
+// (no node:sqlite, bad path, permissions) the worker runs without it.
+if (monitoringCollector && env.OBSERVABILITY_HISTORY_ENABLED) {
+  openHistoryStore({
+    path: env.OBSERVABILITY_DB_PATH,
+    logger,
+    minFreeBytes: env.OBSERVABILITY_HISTORY_MIN_FREE_MB * 1024 * 1024,
+  })
+    .then((store) => {
+      historyStore = store;
+      historyService = createHistoryService({ store, redis, logger });
+      logger.info('Observability: history store opened');
+    })
+    .catch((error) => {
+      logger.error('Observability: history store did not open', { error: error.message });
+    });
+}
+
+// Per-project traffic from the nginx telemetry feed. Off by default; a
+// failure to start (port taken, bad config) is logged and leaves every other
+// part of the worker running.
+if (monitoringCollector && env.OBSERVABILITY_TRAFFIC_ENABLED) {
+  const service = createTrafficService({
+    redis,
+    logger,
+    port: env.OBSERVABILITY_TRAFFIC_PORT,
+    registry: createRouteRegistry({
+      platformDomain: env.PLATFORM_DOMAIN,
+      deploymentDomain: env.DEPLOYMENT_DOMAIN,
+      logger,
+    }),
+    getPolicy: () => monitoringCollector.getPolicy(),
+    onMinutesClosed: async (closed, visitorsAt) =>
+      historyService?.recordTrafficMinutes(closed, visitorsAt),
+  });
+  service
+    .start()
+    .then(() => {
+      trafficService = service;
+    })
+    .catch((error) => {
+      logger.error('Observability: traffic listener did not start', { error: error.message });
+    });
 }
 
 worker.on('completed', (job) => {
@@ -406,6 +471,8 @@ const shutdown = createGracefulWorkerShutdown({
     clearInterval(containerUptimeInterval);
     clearInterval(lifecycleReconcileInterval);
     stopMonitoring();
+    await trafficService?.stop();
+    historyStore?.close();
     await Promise.all([queue.close(), lifecycleQueue.close(), notificationQueue.close()]);
     await redis.quit();
   },

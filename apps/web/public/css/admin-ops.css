@@ -335,6 +335,13 @@
   }
 }
 
+/* Per-project traffic is a wide table: it always takes a full row. */
+@container ops (min-width: 48rem) {
+  .ops-panel--traffic {
+    grid-column: 1 / -1;
+  }
+}
+
 /* 2560px-class screens: three panels per row instead of wider ones. */
 @container ops (min-width: 135rem) {
   .ops-panel--trends {

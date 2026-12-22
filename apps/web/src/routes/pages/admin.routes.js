@@ -65,6 +65,7 @@ import {
   getOverviewLive,
   getOverviewSnapshot,
   getOverviewSettings,
+  getTrafficDetail,
   loadAdminShell,
   postAcknowledgeIncident,
   postPersonalReset,
@@ -96,6 +97,7 @@ router.get(
     '/audit-events',
     '/quotas/:scopeType/:scopeId',
     '/overview/settings',
+    '/overview/traffic/:trafficScope',
   ],
   loadAdminPendingCounts,
   loadAdminShell,
@@ -121,6 +123,7 @@ router.get('/overview/live', getOverviewLive);
 router.get('/overview/snapshot', getOverviewSnapshot);
 router.get('/overview/events', getOverviewEvents);
 router.get('/overview/settings', getOverviewSettings);
+router.get('/overview/traffic/:trafficScope', getTrafficDetail);
 router.post('/overview/settings/personal', postPersonalSettings);
 router.post('/overview/settings/personal/reset', postPersonalReset);
 router.post('/overview/settings/platform', requireSuperAdmin, postPlatformSettings);

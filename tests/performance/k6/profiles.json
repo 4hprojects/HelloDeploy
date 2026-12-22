@@ -1,0 +1,79 @@
+{
+  "hardCaps": { "vus": 500, "durationSeconds": 3600, "arrivalRate": 2000 },
+  "profiles": {
+    "smoke": {
+      "kind": "constant",
+      "vus": 2,
+      "durationSeconds": 60,
+      "requires": null
+    },
+    "load100": {
+      "kind": "ramp",
+      "vus": 100,
+      "rampSeconds": 120,
+      "holdSeconds": 600,
+      "downSeconds": 60,
+      "requires": "smoke"
+    },
+    "scale250": {
+      "kind": "ramp",
+      "vus": 250,
+      "rampSeconds": 180,
+      "holdSeconds": 600,
+      "downSeconds": 60,
+      "requires": "load100"
+    },
+    "scale500": {
+      "kind": "ramp",
+      "vus": 500,
+      "rampSeconds": 240,
+      "holdSeconds": 600,
+      "downSeconds": 60,
+      "requires": "scale250"
+    },
+    "stress": {
+      "kind": "steps",
+      "stepSeconds": 180,
+      "stepFractions": [0.25, 0.5, 0.75, 1],
+      "requires": "load100",
+      "needsMaxVus": true
+    },
+    "spike": {
+      "kind": "spike",
+      "baseVus": 10,
+      "spikeSeconds": 60,
+      "recoverySeconds": 180,
+      "requires": "load100",
+      "needsMaxVus": true
+    },
+    "breakpoint": {
+      "kind": "arrival",
+      "startRate": 10,
+      "rampSeconds": 1200,
+      "requires": "load100",
+      "needsMaxRate": true
+    },
+    "soak": {
+      "kind": "constant",
+      "vus": 50,
+      "durationSeconds": 1800,
+      "requires": "load100"
+    },
+    "regression": {
+      "kind": "constant",
+      "vus": 50,
+      "durationSeconds": 300,
+      "requires": "smoke"
+    }
+  },
+  "thresholds": {
+    "http_req_duration": ["p(95)<500", "p(99)<1000"],
+    "http_req_failed": ["rate<0.01"],
+    "checks": ["rate>0.99"]
+  },
+  "abort": {
+    "errorRate": 0.1,
+    "p95Ms": 3000,
+    "delaySeconds": 30
+  }
+}

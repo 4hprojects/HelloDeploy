@@ -257,6 +257,65 @@ export function createFixtureSamples(end = Date.now()) {
   return samples;
 }
 
+// Synthetic traffic section (fixture data, not a measurement).
+function SYNTHETIC_TRAFFIC(now) {
+  const figures = (requests, p95Ms, error5xxPercent) => ({
+    requests,
+    rps: Math.round((requests / 60) * 1000) / 1000,
+    peakRps: Math.ceil(requests / 20),
+    error4xxPercent: 1.2,
+    error5xxPercent,
+    errors5xx: Math.round((requests * error5xxPercent) / 100),
+    avgMs: Math.round(p95Ms / 3),
+    p50Ms: Math.round(p95Ms / 4),
+    p95Ms,
+    p99Ms: p95Ms * 2,
+    bytesIn: requests * 400,
+    bytesOut: requests * 12_000,
+    bytesOutPerSecond: Math.round((requests * 12_000) / 60),
+    coveredSeconds: 60,
+    quality: 'complete',
+  });
+  return {
+    enabled: true,
+    paused: false,
+    listening: true,
+    since: new Date(now.getTime() - 3_600_000).toISOString(),
+    latestMinute: {
+      startedAt: new Date(Math.floor(now.getTime() / 60_000) * 60_000 - 60_000).toISOString(),
+      coveredSeconds: 60,
+      quality: 'complete',
+    },
+    coverage: {
+      received: 1300,
+      malformed: 0,
+      oversize: 0,
+      rateLimited: 0,
+      foreign: 0,
+      rejected: {},
+      late: 0,
+      future: 0,
+      hostUdpReceiveErrors: 0,
+      routes: 5,
+      liveStore: true,
+    },
+    scopes: [
+      {
+        scopeId: 'a'.repeat(24),
+        lastMinute: figures(240, 180, 0.4),
+        window5m: figures(1200, 190, 0.5),
+        visitors: { visitors: 37, quality: 'complete' },
+      },
+      {
+        scopeId: 'unknown',
+        lastMinute: figures(12, 40, 0),
+        window5m: figures(60, 45, 0),
+        visitors: { visitors: 5, quality: 'complete' },
+      },
+    ],
+  };
+}
+
 export async function createAdminOpsFixture() {
   let tick = 0;
   let clock = Date.parse('2026-11-05T00:00:00Z');
@@ -289,6 +348,7 @@ export async function createAdminOpsFixture() {
       loadRecords: async () => ({ projects: PROJECTS, deployments: DEPLOYMENTS }),
       loadPolicy: async () => null,
       probeTracker: { run: async () => {}, get: (projectId) => PROBES[projectId] ?? null },
+      readTraffic: () => SYNTHETIC_TRAFFIC(new Date(clock)),
     },
   });
   await collector.collect();
@@ -305,7 +365,45 @@ export async function createAdminOpsFixture() {
         reason: null,
       }),
       getRawSamples: async () => createFixtureSamples(),
+      getPerformanceReports: async () => SYNTHETIC_REPORTS(Date.now()),
     },
+  };
+}
+
+// Marked synthetic: the panel must show them as such and never as evidence.
+function SYNTHETIC_REPORTS(now) {
+  const report = (profile, vus, result, ageHours) => ({
+    reportId: `${profile}-fixture-${ageHours}h`,
+    profile,
+    environment: 'fixture',
+    result,
+    createdMs: now - ageHours * 3_600_000,
+    commitSha: null,
+    summary: {
+      synthetic: true,
+      colocated: false,
+      hardware: null,
+      generator: null,
+      workload: { vus, durationSeconds: 60, arrivalRate: null, dataset: null },
+      metrics: {
+        requests: 1200,
+        rps: 20,
+        p50Ms: 40,
+        p95Ms: 120,
+        p99Ms: 180,
+        errorRate: 0,
+        checksPassRate: 1,
+      },
+      thresholds: [],
+      resources: {},
+      recoverySeconds: null,
+      bottleneck: null,
+    },
+  });
+  return {
+    available: true,
+    publishedAt: new Date(now).toISOString(),
+    reports: [report('smoke', 2, 'PASS', 3), report('load100', 100, 'PASS', 2)],
   };
 }
 
