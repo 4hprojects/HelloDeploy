@@ -229,6 +229,12 @@ const runtimeMemoryMb = parseIntegerEnv('RUNTIME_MEMORY_MB', optional('RUNTIME_M
   min: 128,
   max: 32768,
 });
+// Seconds Docker waits after SIGTERM before SIGKILL, so an app can finish in-flight requests.
+const containerStopGraceSeconds = parseIntegerEnv(
+  'CONTAINER_STOP_GRACE_SECONDS',
+  optional('CONTAINER_STOP_GRACE_SECONDS', '30'),
+  { min: 1, max: 300 },
+);
 const observabilityTrafficPort = parseIntegerEnv(
   'OBSERVABILITY_TRAFFIC_PORT',
   optional('OBSERVABILITY_TRAFFIC_PORT', '5514'),
@@ -358,6 +364,7 @@ export const env = {
   USER_IMAGE_TEMPLATE_VERSION: userImageTemplateVersion,
   USER_IMAGE_OPTIMIZED_PROJECT_IDS: userImageOptimizedProjectIds,
   RUNTIME_MEMORY_MB: runtimeMemoryMb,
+  CONTAINER_STOP_GRACE_SECONDS: containerStopGraceSeconds,
   PORT_RANGE_START: portRangeStart,
   PORT_RANGE_END: portRangeEnd,
 
