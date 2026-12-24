@@ -95,7 +95,6 @@ and the [runbook](multi-runtime/BUILDKIT_GHCR_RUNBOOK.md).
   the branch base is too old to cherry-pick):
   - `[skip deploy]` in a commit message skips the push deploy, beside the build path filters.
   - Redeploy the live commit, so a secret change ships without pulling newer branch commits.
-  - Configurable container stop grace; `container.js` still hardcodes `--time 15`.
   - Enforce the `storageMb` quota as the build-context size cap.
   - Record each email delivery attempt and show failures to the admin.
   - Dependency update automation (no Dependabot config on `main`).
