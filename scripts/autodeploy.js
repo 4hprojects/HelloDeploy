@@ -201,7 +201,7 @@ export function createSystemDeps(config) {
         if (error.code === 'ENOENT') {
           return { failedShas: [] };
         }
-        throw new Error(`Could not read ${config.stateFile}: ${error.message}`);
+        throw new Error(`Could not read ${config.stateFile}: ${error.message}`, { cause: error });
       }
     },
     async writeState(state) {

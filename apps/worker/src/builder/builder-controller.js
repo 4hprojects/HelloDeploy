@@ -156,7 +156,7 @@ export function createBuilderController({
 
   async function waitUntilReady(generation, actor) {
     const deadline = now() + startTimeoutMs;
-    let lastFailure = null;
+    let lastFailure;
     while (generation === startGeneration && status.state === BuilderState.STARTING) {
       try {
         await verifyBuilder();

@@ -618,7 +618,7 @@ export async function handleBuildDeployment(job, deps = defaultDeps) {
   // build time, so those values have to be present now — at container start is
   // too late, and the app ships with `undefined` in place of them. Only the
   // public subset is eligible; the rest is injected when the container starts.
-  let publicBuildEnv = {};
+  let publicBuildEnv;
   try {
     publicBuildEnv = selectPublicBuildEnv(await deps.getProjectEnvVars(project._id));
   } catch (err) {

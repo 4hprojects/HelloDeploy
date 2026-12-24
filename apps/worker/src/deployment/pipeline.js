@@ -373,7 +373,7 @@ export async function runReleasePipeline({
   }
 
   // ── Decrypt env vars ────────────────────────────────────────────────────────
-  let envVars = {};
+  let envVars;
   try {
     envVars = await deps.getProjectEnvVars(projectId);
     await logEvent(

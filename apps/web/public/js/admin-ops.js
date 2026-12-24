@@ -328,7 +328,7 @@
     source = new EventSource(eventsUrl);
     ['deployment', 'app', 'incident'].forEach((type) => {
       source.addEventListener(type, (event) => {
-        let data = {};
+        let data;
         try {
           data = JSON.parse(event.data);
         } catch {

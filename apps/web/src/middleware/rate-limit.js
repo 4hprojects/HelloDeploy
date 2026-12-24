@@ -33,7 +33,7 @@ function getRedisClient() {
       logger.error(`[web] ${RATE_LIMIT_REDIS_REQUIRED_MESSAGE}`, {
         error: classifyRedisError(err),
       });
-      throw new Error(RATE_LIMIT_REDIS_REQUIRED_MESSAGE);
+      throw new Error(RATE_LIMIT_REDIS_REQUIRED_MESSAGE, { cause: err });
     }
 
     logger.warn(
