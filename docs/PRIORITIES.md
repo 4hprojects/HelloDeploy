@@ -93,7 +93,6 @@ and the [runbook](multi-runtime/BUILDKIT_GHCR_RUNBOOK.md).
 - **More cybersecurity articles** from the evergreen backlog, on request.
 - **Small ideas from archived branches** (tag `archive/sept-phase-work`, Sept 2026; rebuild fresh,
   the branch base is too old to cherry-pick):
-  - Enforce the `storageMb` quota as the build-context size cap.
   - Record each email delivery attempt and show failures to the admin.
   - Dependency update automation (no Dependabot config on `main`).
 

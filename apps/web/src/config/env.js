@@ -170,6 +170,11 @@ const quotaMaxCpuCores = parseIntegerEnv(
   optional('QUOTA_MAX_CPU_CORES', '2'),
   { min: 1, max: 1024 },
 );
+const quotaMaxBuildContextMb = parseIntegerEnv(
+  'QUOTA_MAX_BUILD_CONTEXT_MB',
+  optional('QUOTA_MAX_BUILD_CONTEXT_MB', '2048'),
+  { min: 1, max: 1048576 },
+);
 
 export const env = {
   NODE_ENV: nodeEnv,
@@ -239,6 +244,7 @@ export const env = {
   BUILDER_CONTROL_ENABLED: builderControlEnabled,
   QUOTA_MAX_MEMORY_MB: quotaMaxMemoryMb,
   QUOTA_MAX_CPU_CORES: quotaMaxCpuCores,
+  QUOTA_MAX_BUILD_CONTEXT_MB: quotaMaxBuildContextMb,
 
   // Pause/resume/restart, deployment freeze, bulk controls and schedules. Off
   // hides the controls and answers their routes with 404. Deployment admission

@@ -400,6 +400,27 @@ describe('build-deployment job', () => {
     assert.equal(calls.builds[0]?.buildTimeoutMs, 120_000);
   });
 
+  it('checks the build context against the project build source size quota', async () => {
+    const { project, repo, deployment } = await seed();
+    await Quota.create({ scopeType: QuotaScope.PROJECT, scopeId: project._id, buildContextMb: 50 });
+    const limits = [];
+    const { deps } = makeDeps({
+      prepareBuildContext: async (_dir, options = {}) => limits.push(options.maxBytes),
+    });
+    await handleBuildDeployment(makeJob(project, repo, deployment), deps);
+    assert.equal(limits[0], 50 * 1024 * 1024);
+  });
+
+  it('checks the build context against the 500 MB default without an override', async () => {
+    const { project, repo, deployment } = await seed();
+    const limits = [];
+    const { deps } = makeDeps({
+      prepareBuildContext: async (_dir, options = {}) => limits.push(options.maxBytes),
+    });
+    await handleBuildDeployment(makeJob(project, repo, deployment), deps);
+    assert.equal(limits[0], 500 * 1024 * 1024);
+  });
+
   it('caps the build timeout at the host BUILD_TIMEOUT_MS ceiling', async () => {
     const { project, repo, deployment } = await seed();
     await Quota.create({

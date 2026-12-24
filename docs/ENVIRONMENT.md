@@ -154,10 +154,11 @@ Every `MULTIRUNTIME_*` pilot flag below is off by default, and none is set in pr
 
 Upper bounds an admin quota override may set, so a typo can't give one app more than the host has. Overrides are edited at `/admin/quotas/:scopeType/:scopeId`; projects without an override use `RUNTIME_MEMORY_MB` and `BUILD_TIMEOUT_MS` above.
 
-| Variable              | Required (prod) | Default | Purpose                                            |
-| --------------------- | --------------- | ------- | -------------------------------------------------- |
-| `QUOTA_MAX_MEMORY_MB` | no              | `2048`  | Highest memory (MB) a quota override may assign    |
-| `QUOTA_MAX_CPU_CORES` | no              | `2`     | Highest CPU core count a quota override may assign |
+| Variable                     | Required (prod) | Default | Purpose                                                                        |
+| ---------------------------- | --------------- | ------- | ------------------------------------------------------------------------------ |
+| `QUOTA_MAX_MEMORY_MB`        | no              | `2048`  | Highest memory (MB) a quota override may assign                                |
+| `QUOTA_MAX_CPU_CORES`        | no              | `2`     | Highest CPU core count a quota override may assign                             |
+| `QUOTA_MAX_BUILD_CONTEXT_MB` | no              | `2048`  | Highest build source size (MB) a quota override may assign; the default is 500 |
 
 ## Performance-test target (web)
 

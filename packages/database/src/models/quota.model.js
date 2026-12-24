@@ -21,6 +21,7 @@ const quotaSchema = new Schema(
     buildTimeoutSeconds: { type: Number, default: null },
     maxCustomDomains: { type: Number, default: null },
     maxRollbackReleases: { type: Number, default: null },
+    buildContextMb: { type: Number, default: null },
 
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },

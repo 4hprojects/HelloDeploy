@@ -3,7 +3,7 @@ import { join, resolve, relative, sep } from 'node:path';
 import { logger } from '@hellodeploy/observability';
 import { normalizeApplicationRoot } from '@hellodeploy/contracts';
 
-const MAX_CONTEXT_BYTES = 500 * 1024 * 1024; // 500 MB
+const DEFAULT_MAX_CONTEXT_BYTES = 500 * 1024 * 1024;
 
 // Patterns that must be removed from the build context (we generate our own)
 const FORBIDDEN_FILENAMES = [
@@ -87,7 +87,7 @@ export async function resolveApplicationRoot(contextDir, requestedRoot = '.') {
 // not scrubbed for escaping symlinks, but their size still counts.
 const SKIP_DIR_NAMES = new Set(['node_modules', '.git']);
 
-async function inspectBuildContext(rootDir, { countSize = true } = {}) {
+async function inspectBuildContext(rootDir, { countSize, maxBytes }) {
   let total = 0;
   // Every folder counts toward the size limit, because legacy builds send the
   // whole tree; dependency and version-control folders skip the symlink scrub.
@@ -129,9 +129,9 @@ async function inspectBuildContext(rootDir, { countSize = true } = {}) {
       }
       if (countSize && entry.isFile()) {
         total += (await stat(entryPath)).size;
-        if (total > MAX_CONTEXT_BYTES) {
+        if (total > maxBytes) {
           throw new Error(
-            `Build context is too large: ${Math.round(total / 1024 / 1024)} MB (max 500 MB)`,
+            `Build context is too large: ${Math.round(total / 1024 / 1024)} MB (max ${Math.round(maxBytes / 1024 / 1024)} MB)`,
           );
         }
       }
@@ -151,9 +151,14 @@ async function inspectBuildContext(rootDir, { countSize = true } = {}) {
  * - Enforces a maximum context size
  *
  * @param {string} contextDir - Absolute path to the cloned source directory
+ * @param {{ countSize?: boolean, maxBytes?: number }} [options] - `maxBytes` is the
+ *   project's build source size quota
  * @returns {Promise<{ sizeBytes: number }>}
  */
-export async function prepareBuildContext(contextDir, { countSize = true } = {}) {
+export async function prepareBuildContext(
+  contextDir,
+  { countSize = true, maxBytes = DEFAULT_MAX_CONTEXT_BYTES } = {},
+) {
   const resolvedRoot = resolve(contextDir);
 
   // ── Validate all top-level filenames ──────────────────────────────────────
@@ -176,7 +181,7 @@ export async function prepareBuildContext(contextDir, { countSize = true } = {})
   // Iteratively inspect every included directory without a depth cutoff. This
   // avoids call-stack limits while ensuring deeply nested symlinks and files
   // cannot bypass containment or the context-size ceiling.
-  const sizeBytes = await inspectBuildContext(resolvedRoot, { countSize });
+  const sizeBytes = await inspectBuildContext(resolvedRoot, { countSize, maxBytes });
 
   logger.info('BuildContext: prepared', {
     sizeBytes,
