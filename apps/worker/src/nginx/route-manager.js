@@ -333,6 +333,7 @@ export async function assertNginxPidWritable(pidPath) {
   } catch (err) {
     throw new Error(
       `Nginx PID file ${pidPath} is not writable (${err.code}); nginx -t would fail.`,
+      { cause: err },
     );
   }
 }

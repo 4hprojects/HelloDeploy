@@ -25,7 +25,9 @@ function loadManifest() {
     return parsed.assets;
   } catch (error) {
     if (process.env.NODE_ENV === 'production') {
-      throw new Error(`Production asset manifest is required: ${error.message}`);
+      throw new Error(`Production asset manifest is required: ${error.message}`, {
+        cause: error,
+      });
     }
     return sourceAssets;
   }

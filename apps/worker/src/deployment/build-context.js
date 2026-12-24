@@ -236,7 +236,7 @@ export async function readContainedFile(
       if (optional) {
         return null;
       }
-      throw new Error(`${relativePath} was not found in the application root.`);
+      throw new Error(`${relativePath} was not found in the application root.`, { cause: error });
     }
     throw error;
   }

@@ -39,10 +39,12 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.63.0",
     "compression": "^1.8.2",
     "concurrently": "^10.1.0",
-    "eslint": "^9.18.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "lighthouse": "^13.5.0",
     "mongodb-memory-server": "^12.1.0",
     "prettier": "^3.4.2"

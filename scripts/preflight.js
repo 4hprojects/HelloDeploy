@@ -36,7 +36,7 @@ const results = [];
 
 function check(label, fn) {
   let ok = false;
-  let detail = '';
+  let detail;
   try {
     const result = fn();
     ok = result.ok;
