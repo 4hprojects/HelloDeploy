@@ -1,9 +1,8 @@
 # Priorities
 
-Updated 2026-11-25 (full review of every to-do source and owner status answers). This is the
-single current list of what to work on. Multi-runtime detail lives in
-[multi-runtime/STATUS.md](multi-runtime/STATUS.md), owner inputs in
-[implementation/USER_INPUT_REQUIRED.md](implementation/USER_INPUT_REQUIRED.md), and dated
+Updated 2026-12-24 (branch cleanup, the #262 ideas built, owner tasks split out). This is the
+single current list of what to work on. Owner-only items live in [OWNER_TASKS.md](OWNER_TASKS.md).
+Multi-runtime detail lives in [multi-runtime/STATUS.md](multi-runtime/STATUS.md) and dated
 evidence in the [worklog](../WORKLOG.md). The previous version is
 [archive/PRIORITIES_2026-11-16.md](archive/PRIORITIES_2026-11-16.md).
 
@@ -13,71 +12,62 @@ Keep this file short. Put evidence in the worklog, not here.
 
 `docs/todo/` holds a package only while its work is open. When a package is finished, the same
 PR moves it to its initiative folder or to [archive/](archive/README.md) and updates this file,
-the [documentation index](README.md) and the initiative tracker. On 2026-11-25 every package was
-finished or moved, so `docs/todo/` no longer exists.
+the [documentation index](README.md) and the initiative tracker. On 2026-12-24 the lifecycle
+package moved to [deployment-lifecycle/](deployment-lifecycle/IMPLEMENTATION_PROGRESS.md), so
+`docs/todo/` no longer exists.
 
 ## Where things stand
 
 - **Production** runs `main` through the CI-gated autodeploy timer
   ([Operations Runbooks › Automatic deploys](OPERATIONS_RUNBOOKS.md#automatic-deploys)). A red
   main CI silently stops deploys. Live customer apps include HelloRun, HelloPera, HelloEventHub and
-  HelloUniversity. A 2026-11-21 nginx upgrade stopped the worker for two days; #238 fixed it.
-  Check the systemd units, not only `/health`. Source archives are cached since #239.
+  HelloUniversity. Check the systemd units, not only `/health`, after host upgrades (#238).
+- **Deployment lifecycle** (pause, resume, restart, freeze, schedules, admin bulk): live since
+  #258; `LIFECYCLE_CONTROLS_ENABLED=true` since 2026-12-22. Reboot, restart and CDN checks on a
+  real host are still open ([owner task 3](OWNER_TASKS.md#3-lifecycle-checks-on-a-real-host-oa-1-oa-2)).
+- **Observability and resilience** (per-project traffic and visitors, history, k6, resilience
+  runs): live since #259 and #260, both flags on since 2026-12-24
+  ([tracker](observability-resilience/IMPLEMENTATION_PROGRESS.md)). AC-13 load runs are blocked
+  on a staging target.
+- **Built 2026-12-24 from the archived-branch ideas**: configurable container stop grace (#263),
+  `[skip deploy]` commit marker (#265), redeploy the live commit (#266), per-project build source
+  size quota (#267), email delivery problems on the admin Server page (#268).
 - **Learning Hub**: `/blog` with 15 articles, including the ten-article cybersecurity series
-  published 2026-11-20 (#227–#237; [plan](learning-hub/CYBERSECURITY_SERIES_PLAN.md)). Guest
-  comments with moderation since 2026-11-01 ([operations](learning-hub/OPERATIONS.md)).
-- **Analytics and ads**: GA4 with Consent Mode v2 on public pages (#224) is live; the owner set
-  the production variables. AdSense code is ready behind flags (#222, #223); the owner applied on
-  2026-11-21 and Google's review is still pending (2026-11-25).
+  (#227–#237). Guest comments with moderation since 2026-11-01
+  ([operations](learning-hub/OPERATIONS.md)).
+- **Analytics and ads**: GA4 with Consent Mode v2 on public pages (#224) is live. AdSense code is
+  ready behind flags (#222, #223); Google's review is pending.
 - **Backups**: daily encrypted off-host backups are running. The restore drill is still open.
-- **Multi-runtime**: every pilot flag is off. The builder control pilot (one administrator-owned
-  Next.js project) passed its watch; the owner confirmed on 2026-11-25.
-- **Hello Motion**: done for HelloDeploy (#243, #244). The deployment page now shows live
-  stage progress ([audit](hello-motion/00_AUDIT_REPORT.md)).
-- **Docker optimization**: `optimized-v1` stays opt-in per project by owner decision
-  (2026-11-25). P2–P5 are deferred.
+- **Multi-runtime**: every pilot flag is off except the builder control pilot (one
+  administrator-owned Next.js project), which passed its watch on 2026-11-25.
+- **Hello Motion**: done (#243, #244). **Docker optimization**: `optimized-v1` stays opt-in; P2–P5
+  deferred.
 
-## Now — code
+## Phase 1 — code, now
 
-- **Deployment lifecycle management** (pause, resume, restart, freeze, schedules, admin bulk):
-  code complete on `feat/deployment-lifecycle-management`, PR open, flag off. Package and
-  evidence: [todo/HelloDeploy-Deployment-Lifecycle/deployment-lifecycle/](todo/HelloDeploy-Deployment-Lifecycle/deployment-lifecycle/IMPLEMENTATION_PROGRESS.md).
-  Staging checks (host reboot, real ingress) and the production flag are owner actions in
-  that package's `OWNER_ACTIONS.md`.
+- **Dependency update automation**: Dependabot for npm and GitHub Actions, minor and patch
+  grouped weekly, majors one by one.
+- **`argon2` 0.41 → 0.45**, with a test that hashes made by 0.41 still verify.
 
-## Now — owner
+## Phase 2 — owner, time-bound
 
-- **Comment checks**: as a signed-out guest, a comment with a link is refused. The per-article
-  pause works after **Save controls**. Remove leftover test comments in `/admin/learning-hub`.
-- **GA4 console settings**: data retention 14 months, enhanced-measurement site search and form
-  interactions off, mark `sign_up_click` as a key event once it arrives
-  ([ADSENSE_READINESS.md](learning-hub/ADSENSE_READINESS.md)).
+- **Renew the GHCR production token by 2027-01-09**
+  ([owner task 1](OWNER_TASKS.md#1-renew-the-ghcr-production-token--by-2027-01-09)).
 
-## Next
+## Phase 3 — owner and operations
 
-- **Renew the GHCR production token by 2027-01-09** (expires about 2027-01-23). Follow the
-  lessons from the 2026-10-25 renewal outage ([evidence](multi-runtime/EVIDENCE.md)).
-- **Backup restore drill** on a clean host (#67)
-  ([Operations Runbooks › Scheduled off-host backups](OPERATIONS_RUNBOOKS.md#scheduled-off-host-backups)).
-- **AdSense follow-up** (after Google's decision): if approved, mark articles `adEligible` and set the slot id and
-  `ADSENSE_ENABLED` ([ADSENSE_READINESS.md](learning-hub/ADSENSE_READINESS.md)). If rejected, fix
-  the stated reason and reapply.
-- **Owner inputs for public pages**: governing law, liability cap, legal review, operator status,
-  GitHub App permission list, Search Console, donations
-  ([USER_INPUT_REQUIRED.md](implementation/USER_INPUT_REQUIRED.md)).
-- **Dependency majors**: all done (#246–#254, 2026-11-26). Remaining minor: `argon2` 0.41 →
-  0.45, with a hash-compatibility check first.
-- **Acceptance evidence**: #65 (UI/UX sessions), #66 (runtime pilot matrix), then the final
-  GO or NO-GO in #68.
-- **Re-check version-sensitive article facts by 2027-04-30** (Node and npm flags, nginx
-  versions, the OWASP and agentic lists).
+Everything in [OWNER_TASKS.md](OWNER_TASKS.md) from item 2 on: the builder DNS rollout, lifecycle
+host checks, the `.env.example` flag, the backup restore drill (#67), comment checks, GA4
+settings, AdSense, public-page inputs, and the article fact re-check by 2027-04-30.
 
-## Paused — multi-runtime pilots
+## Phase 4 — blocked on outside work
 
-Paused by owner decision (2026-10-22) until a build host exists. The steps to turn them on (a
-builder host, the GHCR deletion probe, the acceptance harness, one allowlisted project per
-runtime, and the owner-image security review) are in [multi-runtime/STATUS.md](multi-runtime/STATUS.md)
-and the [runbook](multi-runtime/BUILDKIT_GHCR_RUNBOOK.md).
+- **AC-13** load runs: need an isolated staging target and a separate generator (owner task 11).
+- **Release gates**: #65 (UI/UX sessions), #66 (runtime pilot matrix), #62 (GitHub protections),
+  then the final GO or NO-GO in #68.
+- **Multi-runtime pilots**: paused by owner decision (2026-10-22) until a build host exists. The
+  steps are in [multi-runtime/STATUS.md](multi-runtime/STATUS.md) and the
+  [runbook](multi-runtime/BUILDKIT_GHCR_RUNBOOK.md).
 
 ## Later
 
@@ -91,9 +81,6 @@ and the [runbook](multi-runtime/BUILDKIT_GHCR_RUNBOOK.md).
   egress filtering.
 - **E2 per-repository clone cache**: only with evidence that fetch time matters.
 - **More cybersecurity articles** from the evergreen backlog, on request.
-- **Small ideas from archived branches** (tag `archive/sept-phase-work`, Sept 2026; rebuild fresh,
-  the branch base is too old to cherry-pick):
-  - Dependency update automation (no Dependabot config on `main`).
 
 ## Product decisions
 
