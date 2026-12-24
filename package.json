@@ -41,7 +41,7 @@
     "@axe-core/playwright": "^4.13.0",
     "@playwright/test": "^1.63.0",
     "compression": "^1.8.2",
-    "concurrently": "^8.2.2",
+    "concurrently": "^10.1.0",
     "eslint": "^9.18.0",
     "lighthouse": "^13.5.0",
     "mongodb-memory-server": "^12.1.0",
