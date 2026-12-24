@@ -37,7 +37,7 @@ export function validateSecretName(name) {
 
 const ASSIGNMENT_PATTERN = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
 const COMMENTED_ASSIGNMENT_PATTERN = /^#+\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=/;
-const INLINE_PRODUCTION_PATTERN = /\s#\s*(?:prod|production)\s*[:=]\s*(.*)$/i;
+const INLINE_PRODUCTION_PATTERN = /\s#\s*(?:prod|production)\s*[:=](.*)$/i;
 const PRODUCTION_WORD = /\b(?:prod|production)\b/i;
 // "# Production:", "# production values" — but not "# never point this at production".
 const PRODUCTION_LABEL_PATTERN = /^#+\s*(?:prod|production)\b/i;
