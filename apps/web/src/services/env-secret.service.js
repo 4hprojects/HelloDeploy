@@ -37,8 +37,9 @@ export function validateSecretName(name) {
 
 const ASSIGNMENT_PATTERN = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
 const COMMENTED_ASSIGNMENT_PATTERN = /^#+\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=/;
-// Sticky, tried only at each "#", so matching stays linear in the line length.
-const INLINE_PRODUCTION_LABEL = /\s*(?:prod|production)\s*[:=]/iy;
+// Sticky and tried only just after each "#" and its spaces, so matching stays
+// linear in the line length.
+const INLINE_PRODUCTION_LABEL = /(?:prod|production)\s*[:=]/iy;
 const PRODUCTION_WORD = /\b(?:prod|production)\b/i;
 // "# Production:", "# production values" — but not "# never point this at production".
 const PRODUCTION_LABEL_PATTERN = /^#+\s*(?:prod|production)\b/i;
@@ -98,7 +99,11 @@ function inlineProductionValue(assignment) {
     if (!/\s/.test(text[hash - 1])) {
       continue;
     }
-    INLINE_PRODUCTION_LABEL.lastIndex = hash + 1;
+    let labelStart = hash + 1;
+    while (labelStart < text.length && /\s/.test(text[labelStart])) {
+      labelStart += 1;
+    }
+    INLINE_PRODUCTION_LABEL.lastIndex = labelStart;
     if (INLINE_PRODUCTION_LABEL.test(text)) {
       return stripMatchingQuotes(text.slice(INLINE_PRODUCTION_LABEL.lastIndex));
     }
