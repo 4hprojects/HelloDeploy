@@ -550,6 +550,18 @@ test('advanced deployment controls stay collapsed below the history', async ({ p
   await expect(page.getByRole('button', { name: 'Deploy Commit' })).toBeHidden();
 });
 
+test('a live project offers to redeploy its live commit from deployments', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/projects/northstar-notes/deployments');
+  await expect(page.getByRole('button', { name: 'Redeploy live commit' })).toBeVisible();
+});
+
+test('the environment page offers to redeploy the live commit', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/projects/northstar-notes/environment');
+  await expect(page.getByRole('button', { name: 'Redeploy live commit' })).toBeVisible();
+});
+
 test('rollback guidance is visible without opening advanced deployment', async ({ page }) => {
   await signIn(page);
   await page.goto('/projects/northstar-notes/deployments');

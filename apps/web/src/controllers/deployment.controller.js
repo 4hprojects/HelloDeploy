@@ -21,6 +21,7 @@ import {
   getDeploymentsPaginated,
   getRollbackTargets,
   getDeployment,
+  getLiveCommitSha,
   getDeploymentEvents,
 } from '../services/deployment.service.js';
 import { buildApplicationUrl } from '../services/project-overview.service.js';
@@ -105,14 +106,24 @@ export const getDeploymentDetail = asyncHandler(async (req, res) => {
 
 export const postCreateDeployment = asyncHandler(async (req, res) => {
   const project = req.project;
-  const { noCache, commitSha } = req.body;
+  const { noCache, commitSha, source } = req.body;
+
+  let requestedCommitSha = commitSha?.trim() ? commitSha.trim() : null;
+  // Resolved here, not sent by the browser, so the page cannot be stale.
+  if (source === 'live') {
+    requestedCommitSha = await getLiveCommitSha(project);
+    if (!requestedCommitSha) {
+      req.flash('error', 'Nothing is live yet. Deploy the latest commit first.');
+      return res.redirect(`/projects/${project.slug}/deployments`);
+    }
+  }
 
   const result = await createDeployment({
     projectId: project._id,
     actorId: req.session.user.id,
     triggerType: DeploymentTrigger.MANUAL,
     noCache: parseNoCacheFlag(noCache),
-    commitSha: commitSha?.trim() ? commitSha.trim() : null,
+    commitSha: requestedCommitSha,
     sourceIp: req.ip,
     correlationId: req.correlationId,
   });

@@ -284,6 +284,8 @@ If your app needs secrets or configuration:
 
 Secret values are encrypted immediately and stay hidden. The Owner can select **Show all values** to see them on screen until they select **Hide values**, leave, or reload the page; every reveal is recorded in the project's audit log. Update a value by replacing it.
 
+Your live app gets changed secrets only on its next deployment. Select **Redeploy live commit** (on **Environment** or **Deployments**) to rebuild the commit that is live now with the new values, without also shipping newer commits from the branch.
+
 Do not add `PORT`. HelloDeploy sets it on every app container itself, and a variable with that name is ignored.
 
 Common examples:
