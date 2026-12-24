@@ -121,8 +121,9 @@ export const postSetSecret = asyncHandler(async (req, res) => {
   res.redirect(`/projects/${project.slug}/environment`);
 });
 
-// The review screen posts its per-variable choices as JSON in a hidden field;
-// a browser without JavaScript sends none and gets the default choices.
+// The review screen posts its per-variable choices as JSON in a hidden field.
+// The form only submits after that review, so an absent field means a client
+// that skipped it; every name then gets its default choice.
 function parseImportSelections(raw) {
   if (raw === undefined || raw === '') {
     return { selections: {} };
@@ -151,11 +152,16 @@ function describeImport({ count, productionCount, skipped, platformManaged }) {
 
 export const postPreviewEnvFile = asyncHandler(async (req, res) => {
   preventEnvironmentCaching(res);
-  const result = previewEnvFile(req.body?.envFileContent);
+  const project = req.project;
+  const storedNames = (await listSecretNames(project._id)).map((secret) => secret.name);
+  const result = previewEnvFile(req.body?.envFileContent, {
+    storedNames,
+    requiredNames: project.detection?.requiredEnvironmentVariables ?? [],
+  });
   if (!result.success) {
     return res.status(400).json({ error: { code: 'INVALID_ENV_FILE', message: result.error } });
   }
-  res.json({ entries: result.entries });
+  res.json({ entries: result.entries, missingRequired: result.missingRequired });
 });
 
 export const postImportEnvFile = asyncHandler(async (req, res) => {

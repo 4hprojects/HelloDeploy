@@ -37,8 +37,12 @@ export function validateSecretName(name) {
 
 const ASSIGNMENT_PATTERN = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
 const COMMENTED_ASSIGNMENT_PATTERN = /^#+\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=/;
-const INLINE_PRODUCTION_PATTERN = /\s#\s*(?:prod|production)\s*[:=]\s*(.*)$/i;
+// Sticky and tried only just after each "#" and its spaces, so matching stays
+// linear in the line length.
+const INLINE_PRODUCTION_LABEL = /(?:prod|production)\s*[:=]/iy;
 const PRODUCTION_WORD = /\b(?:prod|production)\b/i;
+// "# Production:", "# production values" — but not "# never point this at production".
+const PRODUCTION_LABEL_PATTERN = /^#+\s*(?:prod|production)\b/i;
 const OTHER_ENVIRONMENT_WORD = /\b(?:local|dev|development|staging|test|testing)\b/i;
 // "# --- production ---", "### PRODUCTION", "# [production]"
 const SECTION_HEADER_PATTERN = /^#\s*(?:[-=*#~_]{2,}|\[)|(?:[-=*#~_]{2,}|\])\s*$/;
@@ -64,16 +68,47 @@ function stripMatchingQuotes(value) {
   return trimmed;
 }
 
-function inlineProductionValue(line) {
-  const rawValue = line.slice(line.indexOf('=') + 1).trimStart();
+const QUOTES = ['"', "'", '`'];
+
+function valueAfterEquals(assignment) {
+  return assignment.slice(assignment.indexOf('=') + 1).trimStart();
+}
+
+// Same escaping as dotenv: a backslash before the quote character keeps it inside the value.
+function findClosingQuote(text, quote, from) {
+  for (let index = from; index < text.length; index += 1) {
+    if (text[index] === '\\' && text[index + 1] === quote) {
+      index += 1;
+    } else if (text[index] === quote) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+function inlineProductionValue(assignment) {
+  const rawValue = valueAfterEquals(assignment);
   let commentArea = rawValue;
   // A "#" inside a quoted value is part of the value, so only look after the closing quote.
-  if (['"', "'", '`'].includes(rawValue[0])) {
-    const closing = rawValue.indexOf(rawValue[0], 1);
+  if (QUOTES.includes(rawValue[0])) {
+    const closing = findClosingQuote(rawValue, rawValue[0], 1);
     commentArea = closing === -1 ? '' : rawValue.slice(closing + 1);
   }
-  const match = ` ${commentArea}`.match(INLINE_PRODUCTION_PATTERN);
-  return match ? stripMatchingQuotes(match[1]) : '';
+  const text = ` ${commentArea}`;
+  for (let hash = text.indexOf('#'); hash !== -1; hash = text.indexOf('#', hash + 1)) {
+    if (!/\s/.test(text[hash - 1])) {
+      continue;
+    }
+    let labelStart = hash + 1;
+    while (labelStart < text.length && /\s/.test(text[labelStart])) {
+      labelStart += 1;
+    }
+    INLINE_PRODUCTION_LABEL.lastIndex = labelStart;
+    if (INLINE_PRODUCTION_LABEL.test(text)) {
+      return stripMatchingQuotes(text.slice(INLINE_PRODUCTION_LABEL.lastIndex));
+    }
+  }
+  return '';
 }
 
 /**
@@ -88,7 +123,8 @@ function inlineProductionValue(line) {
  *   section  a decorated header such as `# --- production ---`, until the
  *            next header or a comment naming another environment
  * Other commented lines are ignored. An empty active value is not an error;
- * the caller decides whether to skip it or take a value from the user.
+ * the caller decides whether to skip it or take a value from the user. A quoted
+ * value may span several lines, as dotenv allows (PEM keys, JSON blobs).
  *
  * @returns {{ success: true, entries: Array<{ name: string, line: number,
  *   localValue: string|null, productionValue: string|null,
@@ -154,10 +190,10 @@ export function parseEnvFile(content) {
           const value = parseAssignmentValue(trimmed.replace(/^#+\s*/, ''), name);
           setProduction(name, value, lineNumber, source);
         }
-      } else if (PRODUCTION_WORD.test(trimmed)) {
-        productionContext = SECTION_HEADER_PATTERN.test(trimmed)
-          ? ProductionSource.SECTION
-          : ProductionSource.LABEL;
+      } else if (PRODUCTION_WORD.test(trimmed) && SECTION_HEADER_PATTERN.test(trimmed)) {
+        productionContext = ProductionSource.SECTION;
+      } else if (PRODUCTION_LABEL_PATTERN.test(trimmed)) {
+        productionContext = ProductionSource.LABEL;
       } else if (OTHER_ENVIRONMENT_WORD.test(trimmed) || SECTION_HEADER_PATTERN.test(trimmed)) {
         productionContext = null;
       }
@@ -176,7 +212,28 @@ export function parseEnvFile(content) {
       return { success: false, error: `Invalid variable name on line ${lineNumber}: ${nameError}` };
     }
 
-    const localValue = parseAssignmentValue(trimmed, name);
+    let assignmentText = trimmed;
+    const rawValue = valueAfterEquals(trimmed);
+    const quote = rawValue[0];
+    if (QUOTES.includes(quote) && findClosingQuote(rawValue, quote, 1) === -1) {
+      let closingIndex = index + 1;
+      while (
+        closingIndex < lines.length &&
+        findClosingQuote(lines[closingIndex], quote, 0) === -1
+      ) {
+        closingIndex += 1;
+      }
+      if (closingIndex === lines.length) {
+        return { success: false, error: `Invalid .env value on line ${lineNumber}.` };
+      }
+      assignmentText = lines
+        .slice(index, closingIndex + 1)
+        .join('\n')
+        .trim();
+      index = closingIndex;
+    }
+
+    const localValue = parseAssignmentValue(assignmentText, name);
     if (localValue === null) {
       return { success: false, error: `Invalid .env value on line ${lineNumber}.` };
     }
@@ -186,7 +243,7 @@ export function parseEnvFile(content) {
     }
     entry.line = lineNumber;
     entry.localValue = localValue;
-    setProduction(name, inlineProductionValue(trimmed), lineNumber, ProductionSource.INLINE);
+    setProduction(name, inlineProductionValue(assignmentText), lineNumber, ProductionSource.INLINE);
 
     if (productionContext === ProductionSource.LABEL) {
       productionContext = null;
@@ -218,25 +275,35 @@ export function parseEnvFile(content) {
 
 /**
  * Names and value availability for the import review screen. Values never
- * leave the server.
+ * leave the server. `storedNames` marks rows that will replace a stored
+ * secret; `requiredNames` (detected from the repository) that are neither in
+ * the file nor stored come back as `missingRequired`.
  */
-export function previewEnvFile(content) {
+export function previewEnvFile(content, { storedNames = [], requiredNames = [] } = {}) {
   const parsed = parseEnvFile(content);
   if (!parsed.success) {
     return parsed;
   }
+  const stored = new Set(storedNames);
+  const entries = parsed.entries.filter(
+    (entry) => !PLATFORM_MANAGED_ENV_NAMES.includes(entry.name),
+  );
+  const inFile = new Set(entries.map((entry) => entry.name));
   return {
     success: true,
-    entries: parsed.entries
-      .filter((entry) => !PLATFORM_MANAGED_ENV_NAMES.includes(entry.name))
-      .map((entry) => ({
-        name: entry.name,
-        line: entry.line,
-        hasLocalValue: Boolean(entry.localValue),
-        hasProductionValue: entry.productionValue !== null,
-        productionLine: entry.productionLine,
-        productionSource: entry.productionSource,
-      })),
+    entries: entries.map((entry) => ({
+      name: entry.name,
+      line: entry.line,
+      hasLocalValue: Boolean(entry.localValue),
+      hasProductionValue: entry.productionValue !== null,
+      productionLine: entry.productionLine,
+      productionSource: entry.productionSource,
+      isStored: stored.has(entry.name),
+    })),
+    missingRequired: requiredNames.filter(
+      (name) =>
+        !PLATFORM_MANAGED_ENV_NAMES.includes(name) && !inFile.has(name) && !stored.has(name),
+    ),
   };
 }
 
@@ -301,9 +368,7 @@ export async function importEnvFile(projectId, content, actorId, opts = {}) {
     };
   }
 
-  if (writes.length > 0) {
-    await bumpEnvironmentVersion(projectId);
-  }
+  await bumpEnvironmentVersion(projectId);
   for (const [name, value] of writes) {
     const result = await setSecret(projectId, name, value, actorId, {
       ...opts,

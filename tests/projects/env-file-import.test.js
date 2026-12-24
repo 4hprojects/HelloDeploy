@@ -58,6 +58,24 @@ PORT=3000 # runtime port
     assert.equal(result.entries[1].localValue, '');
   });
 
+  it('reads a quoted value that spans several lines', () => {
+    const result = parseEnvFile(
+      'PRIVATE_KEY="-----BEGIN KEY-----\nMIIabc\n-----END KEY-----"\nNEXT=2',
+    );
+    assert.deepEqual(
+      result.entries.map((entry) => [entry.name, entry.localValue]),
+      [
+        ['PRIVATE_KEY', '-----BEGIN KEY-----\nMIIabc\n-----END KEY-----'],
+        ['NEXT', '2'],
+      ],
+    );
+  });
+
+  it('rejects a multi-line quote that never closes, naming its first line', () => {
+    const result = parseEnvFile('A=1\nPRIVATE_KEY="-----BEGIN KEY-----\nMIIabc');
+    assert.equal(result.error, 'Invalid .env value on line 2.');
+  });
+
   it('enforces bounded file and variable counts', () => {
     assert.match(parseEnvFile(`KEY=${'a'.repeat(MAX_ENV_FILE_BYTES)}`).error, /64 KB/);
 
@@ -102,6 +120,16 @@ describe('.env production values from comments', () => {
     );
   });
 
+  it('does not treat a comment that only mentions production as a label', () => {
+    const result = parseEnvFile(
+      'A=1\n# never point this at production\n# PAYMENT_LIVE_ENABLED=true\nB=2',
+    );
+    assert.deepEqual(
+      result.entries.map((entry) => entry.name),
+      ['A', 'B'],
+    );
+  });
+
   it('ends a production label at a blank line', () => {
     const entry = productionOf('# Production:\n\n# PORT=8080\nPORT=3000', 'PORT');
     assert.equal(entry.productionValue, null);
@@ -126,6 +154,25 @@ describe('.env production values from comments', () => {
       result.entries.map((entry) => entry.name),
       ['PORT'],
     );
+  });
+
+  it('marks a previewed name that is already stored', () => {
+    const result = previewEnvFile('API_KEY=new\nOTHER=1', { storedNames: ['API_KEY'] });
+    assert.deepEqual(
+      result.entries.map((entry) => [entry.name, entry.isStored]),
+      [
+        ['API_KEY', true],
+        ['OTHER', false],
+      ],
+    );
+  });
+
+  it('lists required names that are neither stored nor in the file', () => {
+    const result = previewEnvFile('API_KEY=new', {
+      storedNames: ['SESSION_SECRET'],
+      requiredNames: ['API_KEY', 'SESSION_SECRET', 'MONGODB_URI', 'PORT'],
+    });
+    assert.deepEqual(result.missingRequired, ['MONGODB_URI']);
   });
 
   it('previews names and value availability without any values', () => {

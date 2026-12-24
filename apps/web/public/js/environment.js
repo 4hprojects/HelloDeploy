@@ -14,6 +14,7 @@
     const preview = form.querySelector('[data-env-file-preview]');
     const rowsBody = form.querySelector('[data-env-file-preview-rows]');
     const summary = form.querySelector('[data-env-file-summary]');
+    const missingNote = form.querySelector('[data-env-file-missing]');
     const clearButton = form.querySelector('[data-env-file-clear]');
     const initialStatus = status.innerHTML;
     let rows = [];
@@ -38,6 +39,8 @@
       delete form.dataset.confirm;
       preview.hidden = true;
       rowsBody.replaceChildren();
+      missingNote.textContent = '';
+      missingNote.hidden = true;
     }
 
     function chosenValueMissing(row) {
@@ -64,6 +67,7 @@
     function render() {
       const counts = { ready: 0, production: 0, 'needs-value': 0, removed: 0 };
       const selections = {};
+      let replaceCount = 0;
       rows.forEach((row) => {
         const state = rowState(row);
         counts[state] += 1;
@@ -81,6 +85,9 @@
           radio.disabled = row.removed;
         });
         const isIncluded = state === 'ready' || state === 'production';
+        if (isIncluded && row.entry.isStored) {
+          replaceCount += 1;
+        }
         selections[row.entry.name] = {
           include: isIncluded,
           source: row.source,
@@ -109,7 +116,11 @@
       selectionsField.value = JSON.stringify(selections);
       submit.disabled = toImport === 0;
       const noun = toImport === 1 ? 'variable' : 'variables';
-      form.dataset.confirm = `Import ${toImport} environment ${noun}? Matching stored names will be replaced.`;
+      const replaceNote =
+        replaceCount > 0
+          ? ` ${replaceCount} will replace ${replaceCount === 1 ? 'a stored value' : 'stored values'}.`
+          : '';
+      form.dataset.confirm = `Import ${toImport} environment ${noun}?${replaceNote}`;
       form.dataset.confirmTitle = 'Import environment variables';
       form.dataset.confirmAcceptLabel = 'Import Variables';
       form.dataset.confirmPendingLabel = 'Importing...';
@@ -186,6 +197,9 @@
       code.className = 'code-inline';
       code.textContent = entry.name;
       nameCell.append(code, lineNote(`line ${entry.line}`));
+      if (entry.isStored) {
+        nameCell.append(lineNote('replaces stored value'));
+      }
 
       const valueCell = document.createElement('td');
       valueCell.dataset.label = 'Value to import';
@@ -247,7 +261,7 @@
       if (!response.ok || !Array.isArray(data.entries)) {
         throw new Error(data.error?.message || 'The file could not be checked. Try again.');
       }
-      return data.entries;
+      return data;
     }
 
     clearButton.addEventListener('click', () => {
@@ -275,8 +289,12 @@
           return;
         }
         status.textContent = `Checking ${file.name}…`;
-        const entries = await requestPreview(text);
+        const { entries, missingRequired = [] } = await requestPreview(text);
         content.value = text;
+        if (missingRequired.length > 0) {
+          missingNote.textContent = `Still missing after this import: ${missingRequired.join(', ')}.`;
+          missingNote.hidden = false;
+        }
         rows = entries.map(buildRow);
         rowsBody.replaceChildren(...rows.map((row) => row.element));
         const productionCount = entries.filter((entry) => entry.hasProductionValue).length;
