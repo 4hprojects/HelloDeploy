@@ -8,13 +8,13 @@ Confirmed after implementation (2026-12-21). Each item lists what it blocks, why
 - **Dependency**: a staging (or otherwise non-customer) worker host running this branch with `LIFECYCLE_CONTROLS_ENABLED=true`, and a maintenance window to reboot it.
 - **Why the agent cannot do it**: a physical reboot and service restarts on a real host are outside the dev sandbox, and the spec forbids passing these on mocks. Docker access on the dev machine is read-only without approval.
 - **Steps**:
-  1. Deploy a throwaway test project; pause it from the Application card; wait for *Paused*.
+  1. Deploy a throwaway test project; pause it from the Application card; wait for _Paused_.
   2. `docker ps -a --filter label=hellodeploy.project=<projectId>` shows nothing; `docker stats --no-stream` no longer lists it.
   3. `sudo systemctl reboot`. After boot, within two minutes: the same `docker ps` is empty, `curl -sI http://127.0.0.1/ -H 'Host: <sub>.<deployment-domain>'` returns `503` with `Cache-Control: no-store`.
   4. `sudo systemctl restart hellodeploy-worker` (and Redis, then MongoDB, one at a time) while a pause or resume is in progress; confirm the operation finishes or fails cleanly and the overview matches reality.
   5. Resume; confirm 200 after the health check.
 - **Safe check**: `journalctl -u hellodeploy-worker --since -10min | grep -i lifecycle`.
-- **Impact if skipped**: LC-04 and the host part of LC-21 stay BLOCKED; the flag must not be turned on in production.
+- **Impact if skipped**: LC-04 and the host part of LC-21 stay BLOCKED. The flag is already on in production (OA-3), so a lifecycle bug found here is a production issue.
 - **Independent work continuing**: all automated coverage passes (reconciler revival and Redis-loss tests).
 
 ## OA-2 — Real ingress/CDN check for the paused page (LC-10)
@@ -27,13 +27,13 @@ Confirmed after implementation (2026-12-21). Each item lists what it blocks, why
 
 ## OA-3 — Production enablement decision
 
-- **Status**: OPEN — after OA-1 and OA-2 pass.
+- **Status**: DONE 2026-12-22. PR #258 merged as `669fe65` and autodeployed 2026-12-21; the owner set `LIFECYCLE_CONTROLS_ENABLED=true` and restarted web and worker on 2026-12-22, by choice before OA-1 and OA-2. Those two stay open.
 - **Steps**: review and merge the PR (CI green); let autodeploy ship it with the flag **off**; then set `LIFECYCLE_CONTROLS_ENABLED=true` in both web and worker environments and restart both units. The agent does not merge this PR or change production settings.
 - **Rollback**: set the flag back to `false`; resume or notify owners of any paused projects before reverting code (an older worker would restart them).
 
 ## OA-4 — Add the flag to `.env.example`
 
-- **Status**: OPEN
+- **Status**: OPEN (owner; tracked in [OWNER_TASKS.md](../OWNER_TASKS.md))
 - **Why**: the agent's tooling is not allowed to read or edit `.env*` files.
 - **Step**: add `LIFECYCLE_CONTROLS_ENABLED=false` next to the other feature flags in `.env.example` (documented in `docs/ENVIRONMENT.md`).
 

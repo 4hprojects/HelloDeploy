@@ -8,6 +8,8 @@ document. Status and "what's next" live in exactly one place: [Priorities](PRIOR
 ## Start here
 
 - [Priorities](PRIORITIES.md) - the single current list of what to work on, and where things stand.
+- [Owner tasks](OWNER_TASKS.md) - the open items only the owner can do (sudo, accounts, staging
+  hosts, decisions), ordered by deadline.
 - [Multi-Runtime Deployments](multi-runtime/README.md) - overview of the newest initiative: what
   was built, how it shipped, and the gates before users can use it.
 
@@ -54,8 +56,14 @@ document. Status and "what's next" live in exactly one place: [Priorities](PRIOR
   [learning-hub/OPERATIONS.md](learning-hub/OPERATIONS.md); owner items:
   [learning-hub/BLOCKERS_AND_HANDOFF.md](learning-hub/BLOCKERS_AND_HANDOFF.md); cybersecurity
   series plan (done): [learning-hub/CYBERSECURITY_SERIES_PLAN.md](learning-hub/CYBERSECURITY_SERIES_PLAN.md).
-- [Hello Motion](hello-motion/README.md) - shared, accessible motion design system; not started,
-  audit first.
+- [Hello Motion](hello-motion/README.md) - shared, accessible motion design system; done for
+  HelloDeploy (#243, #244).
+- [Deployment lifecycle](deployment-lifecycle/00_MASTER_INDEX.md) - pause, resume, restart,
+  freeze, schedules and admin bulk actions; live since #258, flag on since 2026-12-22. Progress:
+  [deployment-lifecycle/IMPLEMENTATION_PROGRESS.md](deployment-lifecycle/IMPLEMENTATION_PROGRESS.md).
+- [Observability and resilience](observability-resilience/README.md) - per-project traffic and
+  visitors, metric history, k6 and resilience runs; live since #259 and #260, flags on since
+  2026-12-24.
 - [Public content package](implementation/IMPLEMENTATION_PROGRESS.md) - the 2026-10-31 legal,
   product, docs, SEO and account work (#170–#176). Owner inputs still needed:
   [implementation/USER_INPUT_REQUIRED.md](implementation/USER_INPUT_REQUIRED.md); page owners and
