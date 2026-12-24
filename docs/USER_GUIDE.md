@@ -271,6 +271,8 @@ Build filters control which pushes trigger a build when automatic deployment is 
 
 If a push only touches ignored or non-included paths, HelloDeploy skips the build entirely. Leave both lists empty to build on every push.
 
+To skip a single push, put `[skip deploy]` (or `[deploy skip]`) anywhere in the latest commit's message. HelloDeploy still records the commit, so you can deploy it later from the **Deployments** page. A push that changes a high-risk file is still flagged for review.
+
 ## Configure Environment Variables
 
 If your app needs secrets or configuration:
