@@ -461,6 +461,8 @@ export async function handleBuildDeployment(job, deps = defaultDeps) {
     return;
   }
 
+  const quota = await resolveProjectQuota(project._id, project.ownerId);
+
   // ── Prepare build context ───────────────────────────────────────────────────
   let contextDir = workDir;
   let ownerDockerfile = null;
@@ -482,7 +484,7 @@ export async function handleBuildDeployment(job, deps = defaultDeps) {
         }),
       );
     }
-    await deps.prepareBuildContext(workDir);
+    await deps.prepareBuildContext(workDir, { maxBytes: quota.buildContextMb * 1024 * 1024 });
     // V1 jobs predate application roots and must retain their exact repository-
     // root behavior during the rolling upgrade. V2 jobs consume the immutable
     // snapshot and resolve its explicitly captured root.
@@ -721,7 +723,6 @@ export async function handleBuildDeployment(job, deps = defaultDeps) {
   }
 
   // ── BUILD stage ─────────────────────────────────────────────────────────────
-  const quota = await resolveProjectQuota(project._id, project.ownerId);
   // BUILD_TIMEOUT_MS stays a host-wide ceiling over any per-project quota.
   const buildTimeoutMs = Math.min(quota.buildTimeoutSeconds * 1000, env.BUILD_TIMEOUT_MS);
   await updateStatus(deploymentId, DeploymentStatus.BUILDING);

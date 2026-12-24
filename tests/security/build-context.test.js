@@ -218,6 +218,29 @@ describe('prepareBuildContext — return value', () => {
   });
 });
 
+describe('prepareBuildContext — per-project size limit', () => {
+  it('rejects a context larger than the given limit and names that limit', async () => {
+    const dir = await makeContext();
+    const handle = await open(join(dir, 'big.bin'), 'w');
+    await handle.truncate(2 * 1024 * 1024);
+    await handle.close();
+    await assert.rejects(
+      () => prepareBuildContext(dir, { maxBytes: 1024 * 1024 }),
+      /Build context is too large: 2 MB \(max 1 MB\)/,
+    );
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('accepts a context above 500 MB when the limit was raised', async () => {
+    const dir = await makeContext();
+    const handle = await open(join(dir, 'big.bin'), 'w');
+    await handle.truncate(501 * 1024 * 1024);
+    await handle.close();
+    await assert.doesNotReject(() => prepareBuildContext(dir, { maxBytes: 600 * 1024 * 1024 }));
+    await rm(dir, { recursive: true, force: true });
+  });
+});
+
 describe('prepareBuildContext — size of skipped folders', () => {
   // Legacy builds send node_modules and .git to the daemon, so they count.
   it('counts node_modules toward the context size limit', async () => {

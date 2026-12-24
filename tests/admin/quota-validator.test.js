@@ -83,6 +83,17 @@ describe('validateSetQuota', () => {
     assert.ok(errors.memoryMb);
   });
 
+  it('rejects a build source size above the host ceiling', () => {
+    const { errors } = validateSetQuota(
+      withReason({ buildContextMb: '4096' }),
+      QuotaScope.PROJECT,
+      {
+        max: { buildContextMb: 2048 },
+      },
+    );
+    assert.match(errors.buildContextMb, /at most 2048/);
+  });
+
   it('rejects a value above the host ceiling', () => {
     const { errors } = validateSetQuota(withReason({ cpuCores: '8' }), QuotaScope.USER, {
       max: { cpuCores: 2 },

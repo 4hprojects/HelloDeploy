@@ -13,6 +13,7 @@ const BASE_PLAN_DEFAULTS = Object.freeze({
   buildTimeoutSeconds: 600,
   maxCustomDomains: 1,
   maxRollbackReleases: 3,
+  buildContextMb: 500,
 });
 
 let planDefaults = BASE_PLAN_DEFAULTS;
@@ -92,6 +93,14 @@ export const QUOTA_FIELDS = Object.freeze([
     key: 'maxRollbackReleases',
     label: 'Max rollback releases',
     hint: 'Number of healthy releases retained for rollback.',
+    isInteger: true,
+    min: 1,
+    scopes: BOTH_SCOPES,
+  },
+  {
+    key: 'buildContextMb',
+    label: 'Build source size (MB)',
+    hint: 'Largest repository checkout a build accepts.',
     isInteger: true,
     min: 1,
     scopes: BOTH_SCOPES,

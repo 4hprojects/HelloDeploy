@@ -330,6 +330,7 @@ export const postAdminSetQuota = asyncHandler(async (req, res) => {
     max: {
       memoryMb: env.QUOTA_MAX_MEMORY_MB,
       cpuCores: env.QUOTA_MAX_CPU_CORES,
+      buildContextMb: env.QUOTA_MAX_BUILD_CONTEXT_MB,
       // The worker caps every build at BUILD_TIMEOUT_MS, so a higher override would be a lie.
       buildTimeoutSeconds: Math.floor(env.BUILD_TIMEOUT_MS / 1000),
     },

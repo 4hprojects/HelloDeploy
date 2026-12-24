@@ -16,6 +16,10 @@ describe('getPlanDefaults', () => {
     assert.equal(defaults.maxRollbackReleases, 3);
   });
 
+  it('limits the build source to 500 MB by default', () => {
+    assert.equal(getPlanDefaults().buildContextMb, 500);
+  });
+
   it('returns a new object each time (not a shared reference)', () => {
     const a = getPlanDefaults();
     const b = getPlanDefaults();
