@@ -208,3 +208,58 @@ describe('GitHub push webhook deployment behavior', () => {
     assert.deepEqual(deps.projectUpdateCalls.at(-1).update, { $set: { lastTriggerFailure: null } });
   });
 });
+
+describe('GitHub push webhook skip-deploy marker', () => {
+  it('does not deploy when the commit subject has [skip deploy]', async () => {
+    const deps = makeDeps();
+    await handlePushEvent(
+      makePayload({ head_commit: { message: 'Fix README typo [skip deploy]' } }),
+      'corr-skip-1',
+      deps,
+    );
+    assert.equal(deps.createDeploymentCalls.length, 0);
+  });
+
+  it('does not deploy when the commit body has [deploy skip] in another case', async () => {
+    const deps = makeDeps();
+    await handlePushEvent(
+      makePayload({ head_commit: { message: 'Update comments\n\n[Deploy Skip]' } }),
+      'corr-skip-2',
+      deps,
+    );
+    assert.equal(deps.createDeploymentCalls.length, 0);
+  });
+
+  it('still records the skipped commit so it can be deployed later', async () => {
+    const deps = makeDeps();
+    await handlePushEvent(
+      makePayload({ head_commit: { message: 'Fix README typo [skip deploy]' } }),
+      'corr-skip-3',
+      deps,
+    );
+    assert.equal(deps.repo.lastCommitSha, 'abcdef1234567890abcdef1234567890abcdef12');
+  });
+
+  it('still flags a high-risk change for review when the marker is present', async () => {
+    const deps = makeDeps();
+    await handlePushEvent(
+      makePayload({
+        head_commit: { message: 'Swap base image [skip deploy]' },
+        commits: [{ added: ['Dockerfile'], modified: [], removed: [] }],
+      }),
+      'corr-skip-4',
+      deps,
+    );
+    assert.equal(deps.projectUpdateCalls[0].update.$set.reviewFlag.reason, 'HIGH_RISK_FILE_CHANGE');
+  });
+
+  it('deploys when the message only mentions skipping without the bracketed marker', async () => {
+    const deps = makeDeps();
+    await handlePushEvent(
+      makePayload({ head_commit: { message: 'Let users skip deploy previews' } }),
+      'corr-skip-5',
+      deps,
+    );
+    assert.equal(deps.createDeploymentCalls.length, 1);
+  });
+});

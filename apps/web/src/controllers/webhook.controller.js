@@ -165,6 +165,14 @@ function shouldSkipBuild(changedPaths, buildFilters) {
   return relevantPaths.length === 0;
 }
 
+// Lets an author land a change (a README fix, a comment) without shipping it.
+// Searched in the whole message, as CI skip markers are, not only the subject.
+const DEPLOY_SKIP_MARKER = /\[(skip deploy|deploy skip)\]/i;
+
+function hasDeploySkipMarker(commitMessage) {
+  return typeof commitMessage === 'string' && DEPLOY_SKIP_MARKER.test(commitMessage);
+}
+
 // ─── Event handlers ───────────────────────────────────────────────────────────
 
 const defaultPushDeps = {
@@ -266,6 +274,17 @@ export async function handlePushEvent(
       });
     }
 
+    return;
+  }
+
+  // After the high-risk check on purpose: a marker never clears a review flag.
+  if (hasDeploySkipMarker(head_commit?.message)) {
+    logger.info('Webhook: build skipped — commit message has a skip-deploy marker', {
+      projectId: project._id.toString(),
+      repoFullName,
+      branch,
+      commitSha: newSha.slice(0, 7),
+    });
     return;
   }
 
