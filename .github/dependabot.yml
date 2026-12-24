@@ -1,0 +1,31 @@
+# Weekly dependency updates. Minor and patch releases arrive as one grouped PR so a quiet week
+# costs one CI run; majors come one per PR because they need reading.
+#
+# NOTE: root package.json `allowScripts` pins exact versions of packages whose install scripts
+# may run (argon2, msgpackr-extract). A bump of one of those must update its key in the same
+# PR, or `npm ci` skips the native build and the password tests fail in CI.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+      prefix-development: chore(deps-dev)
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      github-actions:
+        patterns: ['*']
