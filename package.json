@@ -44,7 +44,7 @@
     "concurrently": "^8.2.2",
     "eslint": "^9.18.0",
     "lighthouse": "^13.5.0",
-    "mongodb-memory-server": "^11.2.0",
+    "mongodb-memory-server": "^12.1.0",
     "prettier": "^3.4.2"
   },
   "engines": {
