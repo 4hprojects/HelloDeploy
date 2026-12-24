@@ -12,6 +12,6 @@
   },
   "dependencies": {
     "@hellodeploy/contracts": "*",
-    "mongoose": "^9.13.1"
+    "mongoose": "^9.13.6"
   }
 }
