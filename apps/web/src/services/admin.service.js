@@ -30,6 +30,7 @@ import {
   DomainStatus,
   PlatformRole,
   ProjectTeardownStatus,
+  NotificationStatus,
 } from '@hellodeploy/contracts';
 import { logger, writeAuditEvent } from '@hellodeploy/observability';
 import { enqueueJob } from '@hellodeploy/queue';
@@ -1094,6 +1095,38 @@ export function getFailedTeardowns() {
     .sort({ updatedAt: -1 })
     .limit(50)
     .lean();
+}
+
+const EMAIL_REPORT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const EMAIL_PROBLEM_STATUSES = [
+  NotificationStatus.FAILED,
+  NotificationStatus.BOUNCED,
+  NotificationStatus.SUPPRESSED,
+  NotificationStatus.DELAYED,
+];
+
+/**
+ * Email delivery over the last seven days, for the admin Server page: a count
+ * per status and the latest emails that did not arrive. Never loads content.
+ */
+export async function getEmailDeliveryReport({ now = new Date() } = {}) {
+  const since = new Date(now.getTime() - EMAIL_REPORT_WINDOW_MS);
+  const [counts, problems] = await Promise.all([
+    Notification.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Notification.find({ status: { $in: EMAIL_PROBLEM_STATUSES }, updatedAt: { $gte: since } })
+      .select('kind status lastErrorType attemptCount userId updatedAt')
+      .populate('userId', 'email')
+      .sort({ updatedAt: -1 })
+      .limit(20)
+      .lean(),
+  ]);
+  return {
+    countsByStatus: Object.fromEntries(counts.map(({ _id, count }) => [_id, count])),
+    problems,
+  };
 }
 
 /** Re-queue a deleted project's cleanup for only what the worker could not remove. */

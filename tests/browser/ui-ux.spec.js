@@ -616,6 +616,18 @@ test('admin server page fits a phone viewport', async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
+test('admin server page shows email delivery without serious accessibility issues', async ({
+  page,
+}) => {
+  await signIn(page, 'admin@hellodeploy.test');
+  await page.goto('/admin/server');
+  await expect(page.getByRole('heading', { name: 'Email delivery' })).toBeVisible();
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(
+    results.violations.filter((violation) => ['critical', 'serious'].includes(violation.impact)),
+  ).toEqual([]);
+});
+
 test('environment page reviews an uploaded .env file before import', async ({ page }) => {
   await signIn(page);
   await page.goto('/projects/northstar-notes/environment');
