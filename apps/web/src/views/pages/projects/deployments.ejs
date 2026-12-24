@@ -12,6 +12,13 @@
       <%- include('../../partials/csrf-field') %>
       <button type="submit" class="button button--primary" data-pending-label="Deploying..." data-tooltip="Deploy the latest commit from the production branch.">Deploy Latest</button>
     </form>
+    <% if (project.activeDeploymentId) { %>
+    <form method="POST" action="/projects/<%= project.slug %>/deployments">
+      <%- include('../../partials/csrf-field') %>
+      <input type="hidden" name="source" value="live">
+      <button type="submit" class="button button--secondary" data-pending-label="Redeploying..." data-tooltip="Rebuild the commit that is live now with the current secrets and settings. Newer branch commits are not included.">Redeploy live commit</button>
+    </form>
+    <% } %>
   </div>
   <% } %>
 </div>

@@ -887,3 +887,19 @@ export async function getRollbackTargets(projectId, activeDeploymentId) {
 export async function getDeployment(deploymentId) {
   return Deployment.findById(deploymentId).lean();
 }
+
+/**
+ * The commit the project's live release was built from, or null when nothing
+ * is live. Lets an owner redeploy it to ship changed secrets or settings
+ * without also shipping newer commits on the branch.
+ */
+export async function getLiveCommitSha(project) {
+  if (!project.activeDeploymentId) {
+    return null;
+  }
+  const live = await Deployment.findOne(
+    { _id: project.activeDeploymentId, projectId: project._id },
+    { commitSha: 1 },
+  ).lean();
+  return live?.commitSha ?? null;
+}

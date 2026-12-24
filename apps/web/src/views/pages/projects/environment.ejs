@@ -188,6 +188,16 @@
     </div>
   </div>
   <div class="card__body">
+    <% if (project.activeDeploymentId && locals.bulkEditMode !== true) { %>
+    <div class="stacked-inline-actions mb-4">
+      <p class="text-sm text-muted">Your live app gets changed secrets on its next deployment.</p>
+      <form method="POST" action="/projects/<%= project.slug %>/deployments">
+        <%- include('../../partials/csrf-field') %>
+        <input type="hidden" name="source" value="live">
+        <button type="submit" class="button button--secondary button--sm" data-pending-label="Redeploying...">Redeploy live commit</button>
+      </form>
+    </div>
+    <% } %>
     <% const bulkErrors = locals.bulkErrors || {}; %>
     <% const bulkValues = locals.bulkValues || {}; %>
     <% if (secrets.length === 0) { %>
