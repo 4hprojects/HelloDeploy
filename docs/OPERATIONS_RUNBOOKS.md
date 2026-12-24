@@ -178,9 +178,10 @@ curl -s http://127.0.0.1:<hostPort>/      # app responds
 4. Preserve logs and audit event correlation IDs. Do not paste secrets, tokens, database URLs, or private keys into tickets.
 5. Suspend an abusive or unsafe project from `/admin/projects`; the worker should stop the container and serve the neutral suspension route. The suspension is refused while the deployment queue is unreachable, so the project is never marked suspended while still running. Suspending a user from `/admin/users` stops every app they own and refuses their deploys, pushes, deploy hooks, retries and rollbacks until they are reactivated. Stops wait while the queue is paused. Reactivation does not restart apps; the owner deploys again.
 6. Check **Failed project cleanups** on `/admin/server` (the sidebar shows a count next to Server). Each row is a deleted project whose containers, images or routes the worker could not remove after 3 attempts. **Retry** queues the cleanup again for only the listed items; fix the cause first (Docker, the nginx helper or the registry), or the retry fails the same way.
-7. Restore the last healthy route or rollback through the deployment UI when a project-specific release caused the incident.
-8. Rotate affected credentials if a secret may have been exposed.
-9. Record the root cause, corrective action, affected projects, and follow-up tests in `WORKLOG.md`.
+7. Check **Email delivery** on `/admin/server` when users report missing verification or password-reset mail. It counts the last 7 days of email by status and lists the latest failed, bounced, suppressed or delayed ones with the recipient and reason. `provider_unconfigured` means the worker has no `RESEND_API_KEY`; `recipient_unavailable` means the user has no email address or the provider refused it. Content is never shown.
+8. Restore the last healthy route or rollback through the deployment UI when a project-specific release caused the incident.
+9. Rotate affected credentials if a secret may have been exposed.
+10. Record the root cause, corrective action, affected projects, and follow-up tests in `WORKLOG.md`.
 
 ### Apps down after a reboot or Docker update
 

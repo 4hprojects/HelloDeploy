@@ -7,9 +7,10 @@ const serverPagePath = fileURLToPath(
   new URL('../../apps/web/src/views/pages/admin/server.ejs', import.meta.url),
 );
 
-function renderServerPage(webhooks, failedTeardowns = []) {
+function renderServerPage(webhooks, failedTeardowns = [], emailDelivery = undefined) {
   return ejs.renderFile(serverPagePath, {
     failedTeardowns,
+    emailDelivery,
     title: 'Server & Queue',
     csrfToken: 'csrf',
     maintenance: { enabled: false, message: '' },
@@ -79,5 +80,42 @@ describe('admin server page — failed project cleanups', () => {
   it('says nothing is left behind when no cleanup failed', async () => {
     const html = await renderServerPage(healthyWebhooks);
     assert.match(html, /containers, images and routes were removed/);
+  });
+});
+
+describe('admin server page — email delivery', () => {
+  const healthyWebhooks = { isFailing: false, rejectedSinceAccepted: 0, lastAcceptedAt: null };
+
+  it('says there are no problems when every email arrived', async () => {
+    const html = await renderServerPage(healthyWebhooks, [], {
+      countsByStatus: { DELIVERED: 4 },
+      problems: [],
+    });
+    assert.match(html, /No email failed, bounced, was suppressed or was delayed/);
+  });
+
+  it('lists a bounced email with its recipient and reason', async () => {
+    const html = await renderServerPage(healthyWebhooks, [], {
+      countsByStatus: { BOUNCED: 1 },
+      problems: [
+        {
+          kind: 'password-reset',
+          status: 'BOUNCED',
+          lastErrorType: 'recipient_unavailable',
+          attemptCount: 1,
+          userId: { _id: 'user-1', email: 'ada@example.test' },
+          updatedAt: '2026-12-24T10:00:00Z',
+        },
+      ],
+    });
+    assert.match(
+      html,
+      /password-reset[\s\S]*ada@example\.test[\s\S]*Bounced[\s\S]*recipient_unavailable/,
+    );
+  });
+
+  it('shows the page when the report is missing', async () => {
+    const html = await renderServerPage(healthyWebhooks);
+    assert.match(html, /Email delivery/);
   });
 });

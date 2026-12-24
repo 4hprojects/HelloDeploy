@@ -348,3 +348,66 @@
     <% } %>
   </div>
 </section>
+
+<!-- Emails the provider did not deliver, so an admin hears about it before users do -->
+<% const _email = locals.emailDelivery || { countsByStatus: {}, problems: [] }; %>
+<% const _emailCount = (status) => _email.countsByStatus[status] || 0; %>
+<section class="card mb-6" id="email-delivery" aria-labelledby="email-delivery-title">
+  <div class="card__header">
+    <h2 class="card__title" id="email-delivery-title">Email delivery</h2>
+    <span class="badge <%= _email.problems.length > 0 ? 'badge--warning' : 'badge--success' %>">
+      <%= _email.problems.length > 0 ? _email.problems.length + ' not delivered' : 'No problems' %>
+    </span>
+  </div>
+  <div class="card__body">
+    <dl class="settings-inline-details mb-4" aria-label="Emails in the last 7 days by status">
+      <div><dt>Delivered</dt><dd><%= _emailCount('DELIVERED') %></dd></div>
+      <div><dt>Accepted, awaiting delivery report</dt><dd><%= _emailCount('SENT') %></dd></div>
+      <div><dt>Waiting to send</dt><dd><%= _emailCount('PENDING') + _emailCount('PROCESSING') %></dd></div>
+      <div><dt>Delayed</dt><dd><%= _emailCount('DELAYED') %></dd></div>
+      <div><dt>Failed</dt><dd><%= _emailCount('FAILED') %></dd></div>
+      <div><dt>Bounced</dt><dd><%= _emailCount('BOUNCED') %></dd></div>
+      <div><dt>Suppressed</dt><dd><%= _emailCount('SUPPRESSED') %></dd></div>
+    </dl>
+    <% if (_email.problems.length === 0) { %>
+    <p class="text-muted text-sm">No email failed, bounced, was suppressed or was delayed in the last 7 days.</p>
+    <% } else { %>
+    <p class="text-muted text-sm mb-4">The latest emails from the last 7 days that did not reach the recipient. Content is never shown.</p>
+    <div class="table-wrapper table-responsive table-responsive--flush">
+    <table class="table table--responsive">
+      <thead>
+        <tr>
+          <th scope="col">Email</th>
+          <th scope="col">Recipient</th>
+          <th scope="col">Status</th>
+          <th scope="col">Reason</th>
+          <th scope="col">Updated</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% _email.problems.forEach(n => { %>
+        <tr>
+          <td data-label="Email"><code class="code-inline"><%= n.kind %></code></td>
+          <td data-label="Recipient">
+            <% if (n.userId) { %>
+            <a href="/admin/users/<%= n.userId._id %>" class="table-link"><%= n.userId.email %></a>
+            <% } else { %>
+            <span class="text-muted">Deleted user</span>
+            <% } %>
+          </td>
+          <td data-label="Status"><%= n.status.charAt(0) + n.status.slice(1).toLowerCase() %></td>
+          <td class="text-sm" data-label="Reason">
+            <% if (n.lastErrorType) { %><code class="code-inline"><%= n.lastErrorType %></code><% } else { %><span class="text-muted">Reported by provider</span><% } %>
+            <span class="text-xs text-muted d-block"><%= n.attemptCount %> <%= n.attemptCount === 1 ? 'attempt' : 'attempts' %></span>
+          </td>
+          <td class="text-muted text-sm" data-label="Updated">
+            <%= new Date(n.updatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) %>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    </div>
+    <% } %>
+  </div>
+</section>

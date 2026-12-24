@@ -11,6 +11,7 @@ import { writeAuditEvent } from '@hellodeploy/observability';
 import {
   getAdminPendingCounts,
   getFailedTeardowns,
+  getEmailDeliveryReport,
   retryProjectTeardown,
   getUsers,
   getClosureQueue,
@@ -74,13 +75,14 @@ export const loadAdminPendingCounts = asyncHandler(async (req, res, next) => {
 // ─── Server dashboard ──────────────────────────────────────────────────────────
 
 export const getAdminServer = asyncHandler(async (req, res) => {
-  const [server, maintenance, failedTeardowns, platformFreeze] = await Promise.all([
+  const [server, maintenance, failedTeardowns, platformFreeze, emailDelivery] = await Promise.all([
     collectServerStats(),
     getMaintenanceMode(),
     getFailedTeardowns(),
     env.LIFECYCLE_CONTROLS_ENABLED
       ? readPlatformDeploymentFreeze().catch(() => ({ unknown: true }))
       : null,
+    getEmailDeliveryReport(),
   ]);
   res.render('pages/admin/server', {
     title: 'Server & Queue',
@@ -88,6 +90,7 @@ export const getAdminServer = asyncHandler(async (req, res) => {
     maintenance,
     failedTeardowns,
     platformFreeze,
+    emailDelivery,
   });
 });
 
