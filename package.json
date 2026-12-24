@@ -38,14 +38,14 @@
     "perf:import": "node scripts/perf/import-report.js"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.13.0",
-    "@playwright/test": "^1.63.0",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "compression": "^1.8.2",
     "concurrently": "^8.2.2",
     "eslint": "^9.18.0",
-    "lighthouse": "^13.5.0",
+    "lighthouse": "^13.9.1",
     "mongodb-memory-server": "^11.2.0",
-    "prettier": "^3.4.2"
+    "prettier": "^3.10.3"
   },
   "engines": {
     "node": ">=22.0.0",
