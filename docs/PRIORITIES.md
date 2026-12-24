@@ -45,9 +45,17 @@ package moved to [deployment-lifecycle/](deployment-lifecycle/IMPLEMENTATION_PRO
 
 ## Phase 1 — code, now
 
-- **Dependency update automation**: Dependabot for npm and GitHub Actions, minor and patch
-  grouped weekly, majors one by one.
-- **`argon2` 0.41 → 0.45**, with a test that hashes made by 0.41 still verify.
+Done 2026-12-24:
+
+- **Dependabot** for npm and GitHub Actions (#270): minor and patch grouped weekly, majors one by
+  one. Its first batch is merged: the minor/patch group (#278), GitHub Actions v4 → v7 and
+  CodeQL v4 (#272), helmet 9 (#276), concurrently 10 (#274), mongodb-memory-server 12 (#277),
+  and eslint 10 with `@eslint/js` and `globals` made explicit and its new rules fixed (#279).
+- **`argon2` 0.41 → 0.45.3** (#271), with a test that hashes made by 0.41 still verify, and
+  `cross-spawn` 7.1.2 for the production audit.
+
+Ongoing: review each week's Dependabot PRs. Merge the group when CI is green; read the changelog
+of each major first.
 
 ## Phase 2 — owner, time-bound
 
