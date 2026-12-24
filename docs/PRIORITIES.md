@@ -59,8 +59,9 @@ of each major first.
 
 ## Phase 2 — owner, time-bound
 
-- **Renew the GHCR production token by 2027-01-09**
-  ([owner task 1](OWNER_TASKS.md#1-renew-the-ghcr-production-token--by-2027-01-09)).
+- **Turn off builder control by 2027-01-23**: the owner decided on 2026-12-24 not to renew the
+  GHCR token, so deactivate builder control before it expires
+  ([owner task 1](OWNER_TASKS.md#1-turn-off-builder-control-before-the-ghcr-token-expires--by-2027-01-23)).
 
 ## Phase 3 — owner and operations
 
@@ -91,6 +92,9 @@ settings, AdSense, public-page inputs, and the article fact re-check by 2027-04-
 - **More cybersecurity articles** from the evergreen backlog, on request.
 
 ## Product decisions
+
+Closed 2026-12-24: the GHCR packages token is not renewed; builder control is turned off before it
+expires (about 2027-01-23). Turning it back on later needs a new token.
 
 Closed 2026-11-25: builder pilot watch passed; `optimized-v1` stays opt-in.
 

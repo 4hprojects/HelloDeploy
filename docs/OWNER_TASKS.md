@@ -7,19 +7,18 @@ file) with the date, and it moves the result into the worklog and removes the it
 
 Order is by deadline, then by risk.
 
-## 1. Renew the GHCR production token — by 2027-01-09
+## 1. Turn off builder control before the GHCR token expires — by 2027-01-23
 
-- **Why**: the packages token expires about 2027-01-23. Builder control and registry cleanup
-  stop working without it.
-- **Steps**: create the new token as in the
-  [BuildKit and GHCR runbook](multi-runtime/BUILDKIT_GHCR_RUNBOOK.md), then run
-  `infrastructure/builder/deactivate-builder-control.sh --remove-credentials` and
-  `infrastructure/builder/activate-builder-control.sh`.
-- **Avoid the 2026-10-25 outage**
-  ([evidence](multi-runtime/EVIDENCE.md#2026-10-25-incident-dashboard-down-about-5-minutes-during-a-token-renewal)):
-  restore `.env` by content (`cat backup > .env`), never `cp -a`; confirm `.env` is still
-  `root:hellodeploy-config 0640` afterwards; check `https://hellodeploy.online/health` answers.
-- **Done when**: a deployment of the builder-control pilot project succeeds after the renewal.
+- **Decision (owner, 2026-12-24)**: the GHCR packages token will not be renewed.
+- **Effect**: only builder control uses it (the Next.js pilot built through GHCR, and registry
+  cleanup). Normal builds use the local builder and are not affected. After expiry, new builds
+  for builder-control projects fail partway, and registry cleanup stops.
+- **Step**: before 2027-01-23, run
+  `sudo bash infrastructure/builder/deactivate-builder-control.sh --remove-credentials`. New
+  Next.js builds are then refused up front instead of failing mid-build; releases already live
+  stay up and can still roll back.
+- **Done when**: `/admin/builder` returns "Page Not Found" (it exists only while builder control
+  is on).
 
 ## 2. Confirm the builder DNS fix is rolled out (#257)
 
