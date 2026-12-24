@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 import { logger } from '@hellodeploy/observability';
 import { RuntimeType, isNonRootImageUser } from '@hellodeploy/contracts';
 
+import { env as workerEnv } from '../config/env.js';
+
 // ─── Docker runner (command arrays only — no shell) ───────────────────────────
 
 function runDocker(args, { env } = {}) {
@@ -382,7 +384,12 @@ export function getContainerLogs(containerIdOrName, tail = 50) {
  */
 export async function stopAndRemoveContainer(containerIdOrName) {
   try {
-    await runDocker(['stop', '--time', '15', containerIdOrName]);
+    await runDocker([
+      'stop',
+      '--time',
+      String(workerEnv.CONTAINER_STOP_GRACE_SECONDS),
+      containerIdOrName,
+    ]);
   } catch {
     // container may already be stopped
   }
@@ -462,7 +469,12 @@ export async function listProjectContainers(projectId) {
 
 /** Restart a container in place with the same image, limits and environment. */
 export async function restartContainer(containerIdOrName) {
-  await runDocker(['restart', '--time', '15', containerIdOrName]);
+  await runDocker([
+    'restart',
+    '--time',
+    String(workerEnv.CONTAINER_STOP_GRACE_SECONDS),
+    containerIdOrName,
+  ]);
 }
 
 /** True when the image is present in the local Docker image store. */
