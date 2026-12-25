@@ -135,9 +135,10 @@
 }
 
 .sidebar__link[aria-current] {
-  background: var(--color-bg-muted);
-  color: var(--color-text);
-  box-shadow: inset 3px 0 0 var(--color-blue);
+  background: var(--color-blue);
+  /* Navy, not white: white on --color-blue is ~2.1:1 and fails WCAG AA. */
+  color: var(--color-navy);
+  font-weight: var(--font-semibold);
 }
 .sidebar__icon {
   width: 1rem;
