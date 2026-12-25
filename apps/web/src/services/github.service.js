@@ -19,7 +19,7 @@ function isSafeBranchName(value) {
   );
 }
 
-async function readBoundedJson(res) {
+async function readBoundedText(res) {
   const declaredLength = Number.parseInt(res.headers.get('content-length') ?? '0', 10);
   if (declaredLength > PUBLIC_GITHUB_MAX_RESPONSE_BYTES) {
     throw new RepositorySourceError('REPOSITORY_UNAVAILABLE', 'Repository response was too large.');
@@ -44,7 +44,11 @@ async function readBoundedJson(res) {
       chunks.push(Buffer.from(value));
     }
   }
-  const text = reader ? Buffer.concat(chunks).toString('utf8') : await res.text();
+  return reader ? Buffer.concat(chunks).toString('utf8') : res.text();
+}
+
+async function readBoundedJson(res) {
+  const text = await readBoundedText(res);
   try {
     return JSON.parse(text);
   } catch {
@@ -139,6 +143,18 @@ export async function getPublicGithubLatestCommit(source, branch) {
       `/repos/${encodeURIComponent(source.ownerLogin)}/${encodeURIComponent(source.name)}/commits/${encodeURIComponent(branch)}`,
     );
   } catch (err) {
+    if (err.code === 'REPOSITORY_RATE_LIMITED') {
+      // The anonymous API allows 60 requests an hour per server; git's ref list is not counted.
+      logger.warn('Public GitHub API rate-limited; resolving branch via git refs', {
+        repository: `${source.ownerLogin}/${source.name}`,
+      });
+      return {
+        sha: await getPublicGitBranchSha(source, branch),
+        message: null,
+        authorName: 'Unknown',
+        committedAt: null,
+      };
+    }
     if (err.code === 'REPOSITORY_NOT_PUBLIC') {
       throw new RepositorySourceError('BRANCH_NOT_FOUND', 'The selected branch was not found.');
     }
@@ -156,6 +172,38 @@ export async function getPublicGithubLatestCommit(source, branch) {
     authorName: data.commit?.author?.name ?? 'Unknown',
     committedAt: committedAt && !Number.isNaN(committedAt.getTime()) ? committedAt : null,
   };
+}
+
+async function getPublicGitBranchSha(source, branch) {
+  let res;
+  try {
+    res = await fetch(
+      `https://github.com/${encodeURIComponent(source.ownerLogin)}/${encodeURIComponent(source.name)}.git/info/refs?service=git-upload-pack`,
+      {
+        redirect: 'error',
+        signal: AbortSignal.timeout(PUBLIC_GITHUB_TIMEOUT_MS),
+        headers: { 'User-Agent': 'hellodeploy' },
+      },
+    );
+  } catch {
+    throw new RepositorySourceError(
+      'REPOSITORY_UNAVAILABLE',
+      'The repository could not be checked. Try again.',
+    );
+  }
+  if (!res.ok) {
+    throw new RepositorySourceError(
+      'REPOSITORY_UNAVAILABLE',
+      'The repository could not be checked. Try again.',
+    );
+  }
+  const refs = await readBoundedText(res);
+  const escapedBranch = branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = refs.match(new RegExp(`([0-9a-f]{40}) refs/heads/${escapedBranch}(?:\0|\n)`));
+  if (!match) {
+    throw new RepositorySourceError('BRANCH_NOT_FOUND', 'The selected branch was not found.');
+  }
+  return match[1];
 }
 
 // ─── Private key loading ───────────────────────────────────────────────────────

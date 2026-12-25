@@ -92,3 +92,35 @@ describe('public GitHub repository metadata', () => {
     );
   });
 });
+
+describe('public GitHub latest commit when the API is rate-limited', () => {
+  const source = { ownerLogin: 'example', name: 'app' };
+  const MAIN_SHA = 'd'.repeat(40);
+  const refsBody =
+    '001e# service=git-upload-pack\n0000' +
+    `0050${'e'.repeat(40)} HEAD\0multi_ack symref=HEAD:refs/heads/main\n` +
+    `003f${MAIN_SHA} refs/heads/main\n` +
+    `0046${'f'.repeat(40)} refs/heads/main-old\n0000`;
+
+  function rateLimitedThenRefs(body) {
+    const responses = [
+      jsonResponse({}, { status: 403, headers: { 'x-ratelimit-remaining': '0' } }),
+      new Response(body, { status: 200 }),
+    ];
+    global.fetch = async () => responses.shift();
+  }
+
+  it('resolves the branch head from the git ref list', async () => {
+    rateLimitedThenRefs(refsBody);
+    const commit = await getPublicGithubLatestCommit(source, 'main');
+    assert.equal(commit.sha, MAIN_SHA);
+  });
+
+  it('reports a branch missing from the git ref list as not found', async () => {
+    rateLimitedThenRefs(refsBody);
+    await assert.rejects(
+      () => getPublicGithubLatestCommit(source, 'release'),
+      (err) => err.code === 'BRANCH_NOT_FOUND',
+    );
+  });
+});
