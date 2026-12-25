@@ -166,6 +166,7 @@ const VALIDATORS = {
       JobType.PAUSE_APPLICATION,
       JobType.RESUME_APPLICATION,
       JobType.RESTART_APPLICATION,
+      JobType.RESIZE_APPLICATION,
       JobType.RECONCILE_APPLICATION_STATE,
     ].map((jobType) => [
       jobType,

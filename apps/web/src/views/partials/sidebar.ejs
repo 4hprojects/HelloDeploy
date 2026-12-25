@@ -113,6 +113,19 @@
       </li>
       <li>
         <a
+          href="/admin/resource-requests"
+          class="sidebar__link"
+          <%- _path.startsWith('/admin/resource-requests') ? 'aria-current="page"' : '' %>
+        >
+          <%- include('icon', { name: 'server', className: 'sidebar__icon' }) %>
+          <span>Resource Requests</span>
+          <% if (_adminCounts.pendingResourceRequests > 0) { %>
+          <span class="status-badge status-badge--pending sidebar__count"><%= _adminCounts.pendingResourceRequests %><span class="sr-only"> waiting</span></span>
+          <% } %>
+        </a>
+      </li>
+      <li>
+        <a
           href="/admin/domains"
           class="sidebar__link"
           <%- _path.startsWith('/admin/domains') ? 'aria-current="page"' : '' %>

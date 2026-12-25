@@ -32,6 +32,10 @@ package moved to [deployment-lifecycle/](deployment-lifecycle/IMPLEMENTATION_PRO
 - **Built 2026-12-24 from the archived-branch ideas**: configurable container stop grace (#263),
   `[skip deploy]` commit marker (#265), redeploy the live commit (#266), per-project build source
   size quota (#267), email delivery problems on the admin Server page (#268).
+- **Resource requests** (2026-12-26): owners ask for a larger preset size from project settings;
+  a Super Admin approves at `/admin/resource-requests`. Approving, or saving a memory/CPU quota
+  override by hand, resizes the running container in place (`docker update`, lifecycle action
+  `RESIZE`). Not yet checked on the production host.
 - **Learning Hub**: `/blog` with 15 articles, including the ten-article cybersecurity series
   (#227–#237). Guest comments with moderation since 2026-11-01
   ([operations](learning-hub/OPERATIONS.md)).

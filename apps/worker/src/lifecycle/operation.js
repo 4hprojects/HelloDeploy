@@ -86,6 +86,7 @@ const ACTION_LABELS = Object.freeze({
   [LifecycleAction.PAUSE]: { label: 'Pause', verb: 'pause' },
   [LifecycleAction.RESUME]: { label: 'Resume', verb: 'resume' },
   [LifecycleAction.RESTART]: { label: 'Restart', verb: 'restart' },
+  [LifecycleAction.RESIZE]: { label: 'Resource change', verb: 'apply new resources to' },
   [LifecycleAction.RECONCILE]: { label: 'Reconcile', verb: 'reconcile' },
 });
 
@@ -209,6 +210,8 @@ const FAILURE_STATE_NOTES = Object.freeze({
     'Pausing was not completed. New deployments stay blocked; open the project to retry the pause or resume.',
   [LifecycleAction.RESUME]:
     'The app stays paused and visitors keep seeing the paused page. Nothing unhealthy was published.',
+  [LifecycleAction.RESIZE]:
+    'The app keeps running with its previous memory and CPU. The new size applies on the next deployment.',
   [LifecycleAction.RESTART]:
     'The release that was live is still routed. Open the project to check its health.',
 });

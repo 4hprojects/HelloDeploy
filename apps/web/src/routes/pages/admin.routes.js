@@ -74,6 +74,11 @@ import {
   postPlatformSettings,
   postSidebarPreference,
 } from '../../controllers/admin-ops.controller.js';
+import {
+  getAdminResourceRequests,
+  postApproveResourceRequest,
+  postRejectResourceRequest,
+} from '../../controllers/resource-request-admin.controller.js';
 import { validateObjectId } from '../../middleware/validate-object-id.js';
 import { requireLifecycleControls } from '../../controllers/lifecycle.controller.js';
 
@@ -89,6 +94,7 @@ router.get(
     '/users/:userId',
     '/projects',
     '/approval-requests',
+    '/resource-requests',
     '/domains',
     '/server',
     '/ux-metrics',
@@ -223,5 +229,10 @@ router.get('/audit-events/export', getAdminAuditExport);
 router.get('/quotas/:scopeType/:scopeId', getAdminQuota);
 // Quota overrides are a resource/billing policy lever, not routine moderation.
 router.post('/quotas/:scopeType/:scopeId', requireSuperAdmin, postAdminSetQuota);
+
+// Approving writes a quota override, so deciding needs the same Super Admin role.
+router.get('/resource-requests', getAdminResourceRequests);
+router.post('/resource-requests/:requestId/approve', requireSuperAdmin, postApproveResourceRequest);
+router.post('/resource-requests/:requestId/reject', requireSuperAdmin, postRejectResourceRequest);
 
 export default router;

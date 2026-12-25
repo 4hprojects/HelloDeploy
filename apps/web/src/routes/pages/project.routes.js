@@ -24,6 +24,8 @@ import {
   postTransferOwnership,
   postUpdateDeploymentMode,
   postUpdateNotificationPreference,
+  postCreateResourceRequest,
+  postCancelResourceRequest,
   getSlugAvailability,
 } from '../../controllers/project.controller.js';
 import {
@@ -110,7 +112,7 @@ const detectionGuide = attachSetupGuide('detection');
 const environmentGuide = attachSetupGuide('environment');
 const deploymentsGuide = attachSetupGuide('deployments');
 
-for (const param of ['userId', 'deploymentId', 'domainId', 'scheduleId']) {
+for (const param of ['userId', 'deploymentId', 'domainId', 'scheduleId', 'requestId']) {
   router.param(param, validateObjectId);
 }
 
@@ -228,6 +230,22 @@ router.post(
   ownerOnly,
   requireEditableProject,
   postUpdateNotificationPreference,
+);
+
+// Resource requests: the owner asks, a super-admin decides under /admin.
+router.post(
+  '/:slug/resources/requests',
+  requireAuth,
+  ownerOnly,
+  requireEditableProject,
+  deployActionLimiter,
+  postCreateResourceRequest,
+);
+router.post(
+  '/:slug/resources/requests/:requestId/cancel',
+  requireAuth,
+  ownerOnly,
+  postCancelResourceRequest,
 );
 
 // Application lifecycle (pause / resume / restart) and deployment freeze.

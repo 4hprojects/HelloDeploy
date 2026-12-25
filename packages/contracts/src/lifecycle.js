@@ -54,6 +54,8 @@ export const LifecycleAction = Object.freeze({
   RESUME: 'RESUME',
   RESTART: 'RESTART',
   RECONCILE: 'RECONCILE',
+  // Apply the project's current memory/CPU quota to the live container in place.
+  RESIZE: 'RESIZE',
   FREEZE: 'FREEZE',
   UNFREEZE: 'UNFREEZE',
 });
@@ -64,6 +66,7 @@ export const RUNTIME_LIFECYCLE_ACTIONS = Object.freeze([
   LifecycleAction.RESUME,
   LifecycleAction.RESTART,
   LifecycleAction.RECONCILE,
+  LifecycleAction.RESIZE,
 ]);
 
 export const LifecycleOperationStatus = Object.freeze({
@@ -303,6 +306,34 @@ export function getLifecycleActionAvailability(project, viewer = {}) {
     return ALLOWED;
   })();
 
+  // A resize only has a container to change while the app runs; otherwise the
+  // new quota simply applies when the app next starts.
+  const resize = (() => {
+    if (!isPlatformAdmin) {
+      return refuse(
+        LifecycleErrorCode.FORBIDDEN,
+        'Only a platform administrator can change resources.',
+      );
+    }
+    const statusRefusal = blockedByStatus();
+    if (statusRefusal) {
+      return statusRefusal;
+    }
+    if (isPauseRequested(project)) {
+      return refuse(
+        LifecycleErrorCode.PAUSED,
+        'The app is paused. The new size applies when it resumes.',
+      );
+    }
+    if (state === RuntimeState.NOT_DEPLOYED) {
+      return refuse(
+        LifecycleErrorCode.NOT_DEPLOYED,
+        'There is no running release. The new size applies on the next deployment.',
+      );
+    }
+    return ALLOWED;
+  })();
+
   const freezeChange = (wantFrozen) => {
     if (!isOwner) {
       return roleRefusal;
@@ -324,6 +355,7 @@ export function getLifecycleActionAvailability(project, viewer = {}) {
     pause,
     resume,
     restart,
+    resize,
     freeze: freezeChange(true),
     unfreeze: freezeChange(false),
   };

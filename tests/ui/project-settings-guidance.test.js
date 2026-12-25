@@ -88,6 +88,7 @@ function renderSettings(overrides = {}) {
     bfErrors: overrides.bfErrors ?? {},
     bfValues: overrides.bfValues ?? null,
     csrfToken: 'test-token',
+    resourcePanel: overrides.resourcePanel,
   });
 }
 
@@ -241,5 +242,28 @@ describe('simplified project settings', () => {
       ],
       [true, true],
     );
+  });
+
+  describe('resource requests', () => {
+    const panel = (extra = {}) => ({
+      current: { memoryMb: 512, cpuCores: 1 },
+      pending: null,
+      lastDecided: null,
+      presets: [{ key: 'LARGE', label: 'Large', memoryMb: 1024, cpuCores: 1 }],
+      reasonMaxLength: 500,
+      ...extra,
+    });
+
+    it('offers the larger sizes to the owner', async () => {
+      const html = await renderSettings({ resourcePanel: panel() });
+      assert.match(html, /name="presetKey" value="LARGE"/);
+    });
+
+    it('shows an open request with a cancel action instead of the form', async () => {
+      const html = await renderSettings({
+        resourcePanel: panel({ pending: { _id: 'req-1', memoryMb: 1024, cpuCores: 1 } }),
+      });
+      assert.match(html, /resources\/requests\/req-1\/cancel/);
+    });
   });
 });

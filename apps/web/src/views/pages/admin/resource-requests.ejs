@@ -1,0 +1,96 @@
+<%
+const toMb = (bytes) => Math.round(bytes / 1048576);
+const memory = capacity?.available ? capacity.memory : null;
+%>
+<div class="page-header">
+  <h1 class="page-header__title">Resource Requests</h1>
+  <p class="page-header__subtitle">Owners asking for more memory and CPU. Approving sets a project quota override and resizes a running app in place.</p>
+</div>
+
+<div class="card mb-6">
+  <div class="card__body">
+    <% if (memory) { %>
+    <dl class="settings-inline-details">
+      <div><dt>Free memory above reserve</dt><dd><%= toMb(memory.headroomNow) %> MB</dd></div>
+      <div><dt>Memory limits not yet allocated</dt><dd><%= toMb(memory.unallocated) %> MB<% if (memory.overcommitted) { %> (overcommitted)<% } %></dd></div>
+      <% if (capacity.cpu) { %>
+      <div><dt>CPU limits allocated</dt><dd><%= capacity.cpu.allocatedCores %> of <%= capacity.cpu.cores %> cores</dd></div>
+      <% } %>
+    </dl>
+    <% } else { %>
+    <p class="text-muted">No current host capacity reading<%= capacity?.reason ? ` (${capacity.reason})` : '' %>. Check the server before approving.</p>
+    <% } %>
+    <p class="form-hint mt-2">Sizes above <%= ceiling.memoryMb %> MB or <%= ceiling.cpuCores %> CPU are not offered (QUOTA_MAX_MEMORY_MB / QUOTA_MAX_CPU_CORES).</p>
+  </div>
+</div>
+
+<% if (requests.length === 0) { %>
+<div class="card">
+  <div class="card__body">
+    <div class="empty-state">
+      <p class="empty-state__title">No resource requests waiting</p>
+      <p class="empty-state__description">Owners ask for a larger size from their project settings. Requests appear here.</p>
+    </div>
+  </div>
+</div>
+<% } else { %>
+<div class="card">
+  <div class="card__body">
+    <div class="table-wrapper table-responsive table-responsive--flush">
+    <table class="table table--responsive">
+      <thead>
+        <tr>
+          <th scope="col">Project</th>
+          <th scope="col">Current</th>
+          <th scope="col">Requested</th>
+          <th scope="col">Reason</th>
+          <th scope="col"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% requests.forEach((r) => { %>
+        <tr>
+          <td data-label="Project">
+            <% if (r.project?.name) { %>
+            <a href="/projects/<%= r.project.slug %>" class="table-link"><%= r.project.name %></a>
+            <% } else { %><span class="text-muted">Unknown</span><% } %>
+            <span class="text-xs d-block text-muted"><%= r.requester ? `${r.requester.firstName} ${r.requester.lastName}`.trim() : 'Unknown requester' %> · <%= new Date(r.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) %></span>
+          </td>
+          <td data-label="Current"><%= r.previousMemoryMb %> MB, <%= r.previousCpuCores %> CPU</td>
+          <td data-label="Requested"><strong><%= r.preset?.label || r.presetKey %></strong>: <%= r.memoryMb %> MB, <%= r.cpuCores %> CPU</td>
+          <td data-label="Reason" class="text-sm"><%= r.reason %></td>
+          <td class="text-right" data-label="Actions">
+            <div class="button-group button-group--sm">
+              <form method="POST" action="/admin/resource-requests/<%= r._id %>/approve"
+                    data-confirm="Give <%= r.project?.name || 'this project' %> <%= r.memoryMb %> MB and <%= r.cpuCores %> CPU? A running app is resized in place."
+                    data-confirm-title="Approve resource request"
+                    data-confirm-accept-label="Approve"
+                    data-confirm-pending-label="Approving..."
+                    data-confirm-variant="success">
+                <%- include('../../partials/csrf-field') %>
+                <button type="submit" class="button button--success button--sm">Approve</button>
+              </form>
+              <form method="POST" action="/admin/resource-requests/<%= r._id %>/reject"
+                    data-confirm="Decline this request? The owner sees your reason."
+                    data-confirm-title="Decline resource request"
+                    data-confirm-accept-label="Decline"
+                    data-confirm-pending-label="Declining..."
+                    data-confirm-variant="danger"
+                    data-confirm-reason>
+                <%- include('../../partials/csrf-field') %>
+                <input type="hidden" name="reason" value="">
+                <button type="submit" class="button button--danger button--sm">Decline</button>
+              </form>
+              <% if (r.project?._id) { %>
+              <a href="/admin/quotas/PROJECT/<%= r.project._id %>" class="button button--ghost button--sm">Custom quota</a>
+              <% } %>
+            </div>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+<% } %>

@@ -477,6 +477,39 @@ export async function restartContainer(containerIdOrName) {
   ]);
 }
 
+/**
+ * The memory (MB) and CPU limits a container is running with.
+ *
+ * @returns {Promise<{ memoryMb: number, cpuCores: number }>}
+ */
+export async function getContainerResourceLimits(containerIdOrName) {
+  const json = await runDocker([
+    'inspect',
+    '--format',
+    '{"memory":{{.HostConfig.Memory}},"nanoCpus":{{.HostConfig.NanoCpus}}}',
+    containerIdOrName,
+  ]);
+  const { memory, nanoCpus } = JSON.parse(json);
+  return { memoryMb: Math.round(memory / (1024 * 1024)), cpuCores: nanoCpus / 1e9 };
+}
+
+/**
+ * Change a running container's memory and CPU limits in place. Swap stays
+ * disabled, matching `startContainer`.
+ */
+export async function updateContainerResources(containerIdOrName, { memoryMb, cpuCores }) {
+  await runDocker([
+    'update',
+    '--memory',
+    `${memoryMb}m`,
+    '--memory-swap',
+    `${memoryMb}m`,
+    '--cpus',
+    String(cpuCores),
+    containerIdOrName,
+  ]);
+}
+
 /** True when the image is present in the local Docker image store. */
 export async function imageExists(imageRef) {
   try {

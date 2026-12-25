@@ -43,6 +43,7 @@ const JOB_FOR_ACTION = Object.freeze({
   [LifecycleAction.PAUSE]: JobType.PAUSE_APPLICATION,
   [LifecycleAction.RESUME]: JobType.RESUME_APPLICATION,
   [LifecycleAction.RESTART]: JobType.RESTART_APPLICATION,
+  [LifecycleAction.RESIZE]: JobType.RESIZE_APPLICATION,
 });
 
 const defaultDeps = {
@@ -169,6 +170,9 @@ function failureProjectState(action) {
   }
   if (action === LifecycleAction.PAUSE) {
     return { 'lifecycle.observedState': RuntimeState.PAUSING };
+  }
+  if (action === LifecycleAction.RESIZE) {
+    return {};
   }
   return { 'lifecycle.observedState': null };
 }

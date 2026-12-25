@@ -955,6 +955,7 @@ function buildAttention({
   const reviews = [
     [counts?.pendingApprovals, 'project review', '/admin/approval-requests'],
     [counts?.pendingDomainApprovals, 'custom domain approval', '/admin/domains'],
+    [counts?.pendingResourceRequests, 'resource request', '/admin/resource-requests'],
     [counts?.failedTeardowns, 'failed project cleanup', '/admin/server#failed-teardowns'],
   ];
   for (const [count, noun, href] of reviews) {
