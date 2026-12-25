@@ -20,3 +20,4 @@ export * from './observability.js';
 export * from './lifecycle.js';
 export * from './lifecycle-schedule.js';
 export * from './performance-report.js';
+export * from './resources.js';

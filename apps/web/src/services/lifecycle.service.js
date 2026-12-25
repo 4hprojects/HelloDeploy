@@ -58,12 +58,14 @@ const ACTION_JOB = Object.freeze({
   [LifecycleAction.PAUSE]: JobType.PAUSE_APPLICATION,
   [LifecycleAction.RESUME]: JobType.RESUME_APPLICATION,
   [LifecycleAction.RESTART]: JobType.RESTART_APPLICATION,
+  [LifecycleAction.RESIZE]: JobType.RESIZE_APPLICATION,
 });
 
 const AVAILABILITY_KEY = Object.freeze({
   [LifecycleAction.PAUSE]: 'pause',
   [LifecycleAction.RESUME]: 'resume',
   [LifecycleAction.RESTART]: 'restart',
+  [LifecycleAction.RESIZE]: 'resize',
 });
 
 const ACTION_OBSERVED_STATE = Object.freeze({
@@ -131,6 +133,9 @@ function normalizeIdempotencyKey(value) {
   }
   return { key: value };
 }
+
+// A resize changes limits in place, so the app keeps showing as running meanwhile.
+const ACTIONS_KEEPING_OBSERVED_STATE = new Set([LifecycleAction.RESIZE]);
 
 // Legacy projects have no stored lifecycle subdocument; version 0 must match them too.
 function versionFilter(version) {
@@ -238,12 +243,14 @@ export async function requestLifecycleOperation(params, deps = defaultDeps) {
 
   const set = {
     'lifecycle.version': fenceVersion,
-    'lifecycle.observedState': ACTION_OBSERVED_STATE[action],
     'lifecycle.pendingOperationId': operation._id,
     'lifecycle.lastOperationId': operation._id,
     'lifecycle.lastError': null,
     'lifecycle.observedAt': now,
   };
+  if (!ACTIONS_KEEPING_OBSERVED_STATE.has(action)) {
+    set['lifecycle.observedState'] = ACTION_OBSERVED_STATE[action];
+  }
   if (action === LifecycleAction.PAUSE) {
     Object.assign(set, {
       'lifecycle.desiredState': DesiredRuntimeState.PAUSED,
@@ -306,7 +313,11 @@ export async function requestLifecycleOperation(params, deps = defaultDeps) {
   });
 
   // A person acting by hand overrides any one-time plan they made earlier.
-  if (source !== LifecycleSource.SCHEDULE && action !== LifecycleAction.RESTART) {
+  if (
+    source !== LifecycleSource.SCHEDULE &&
+    action !== LifecycleAction.RESTART &&
+    action !== LifecycleAction.RESIZE
+  ) {
     await LifecycleSchedule.updateMany(
       { projectId: project._id, kind: ScheduleKind.ONE_TIME, enabled: true },
       { $set: { enabled: false, nextRunAt: null } },

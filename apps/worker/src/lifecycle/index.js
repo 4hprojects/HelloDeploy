@@ -3,6 +3,7 @@ import { JobType, validateJobPayload } from '@hellodeploy/contracts';
 import { handlePauseApplication } from './pause.js';
 import { handleResumeApplication } from './resume.js';
 import { handleRestartApplication } from './restart.js';
+import { handleResizeApplication } from './resize.js';
 import { reconcileLifecycleState } from './reconcile.js';
 
 /**
@@ -20,6 +21,8 @@ export async function processLifecycleJob(job) {
       return handleResumeApplication(job);
     case JobType.RESTART_APPLICATION:
       return handleRestartApplication(job);
+    case JobType.RESIZE_APPLICATION:
+      return handleResizeApplication(job);
     case JobType.RECONCILE_APPLICATION_STATE:
       return reconcileLifecycleState();
     default:

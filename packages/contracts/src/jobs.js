@@ -29,6 +29,7 @@ export const JobType = Object.freeze({
   PAUSE_APPLICATION: 'PAUSE_APPLICATION',
   RESUME_APPLICATION: 'RESUME_APPLICATION',
   RESTART_APPLICATION: 'RESTART_APPLICATION',
+  RESIZE_APPLICATION: 'RESIZE_APPLICATION',
   RECONCILE_APPLICATION_STATE: 'RECONCILE_APPLICATION_STATE',
 });
 
@@ -37,6 +38,7 @@ export const LIFECYCLE_JOB_TYPES = Object.freeze([
   JobType.PAUSE_APPLICATION,
   JobType.RESUME_APPLICATION,
   JobType.RESTART_APPLICATION,
+  JobType.RESIZE_APPLICATION,
   JobType.RECONCILE_APPLICATION_STATE,
 ]);
 
@@ -198,6 +200,7 @@ export const JobRetryPolicy = Object.freeze({
   [JobType.PAUSE_APPLICATION]: { attempts: 3, backoff: { type: 'exponential', delay: 2000 } },
   [JobType.RESUME_APPLICATION]: { attempts: 1, backoff: { type: 'fixed', delay: 0 } },
   [JobType.RESTART_APPLICATION]: { attempts: 1, backoff: { type: 'fixed', delay: 0 } },
+  [JobType.RESIZE_APPLICATION]: { attempts: 1, backoff: { type: 'fixed', delay: 0 } },
   [JobType.RECONCILE_APPLICATION_STATE]: {
     attempts: 2,
     backoff: { type: 'exponential', delay: 5000 },

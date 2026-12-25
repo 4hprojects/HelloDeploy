@@ -9,6 +9,7 @@ export { ProjectInvitation } from './models/project-invitation.model.js';
 export { ProjectTeardown } from './models/project-teardown.model.js';
 export { Quota } from './models/quota.model.js';
 export { ApprovalRequest } from './models/approval-request.model.js';
+export { ResourceRequest } from './models/resource-request.model.js';
 export { Repository } from './models/repository.model.js';
 export { EnvironmentSecret } from './models/environment-secret.model.js';
 export {

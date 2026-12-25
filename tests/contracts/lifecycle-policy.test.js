@@ -249,3 +249,32 @@ describe('retrying an unfinished pause', () => {
     assert.equal(getLifecycleActionAvailability(project, owner).pause.allowed, true);
   });
 });
+
+describe('resize availability', () => {
+  const admin = { isPlatformAdmin: true };
+
+  it('lets a platform admin resize a running app', () => {
+    assert.equal(getLifecycleActionAvailability(running, admin).resize.allowed, true);
+  });
+
+  it('refuses the project owner', () => {
+    assert.equal(
+      getLifecycleActionAvailability(running, owner).resize.code,
+      LifecycleErrorCode.FORBIDDEN,
+    );
+  });
+
+  it('refuses a paused app, whose new size applies on resume', () => {
+    assert.equal(
+      getLifecycleActionAvailability(paused(), admin).resize.code,
+      LifecycleErrorCode.PAUSED,
+    );
+  });
+
+  it('refuses a project with no release', () => {
+    assert.equal(
+      getLifecycleActionAvailability({ ...running, activeDeploymentId: null }, admin).resize.code,
+      LifecycleErrorCode.NOT_DEPLOYED,
+    );
+  });
+});

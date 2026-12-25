@@ -42,6 +42,11 @@ import { env } from '../config/env.js';
 import { getProjectDiscovery } from '../services/project-discovery.service.js';
 import { countDeploymentsThisMonth } from '../services/quota.service.js';
 import { listRegistryCredentials } from '../services/registry-credential.service.js';
+import {
+  cancelResourceRequest,
+  createResourceRequest,
+  getResourceRequestPanel,
+} from '../services/resource-request.service.js';
 
 // ─── Project list ──────────────────────────────────────────────────────────────
 
@@ -163,8 +168,8 @@ export function getEditProject(req, res) {
 
 export async function renderProjectSettings(req, res, extras = {}) {
   const { deployHookTokenHash, ...projectForView } = req.project;
-  const [repository, domains, quota, deploymentsThisMonth, registryCredentials] = await Promise.all(
-    [
+  const [repository, domains, quota, deploymentsThisMonth, registryCredentials, resourcePanel] =
+    await Promise.all([
       req.project.repositoryId ? Repository.findById(req.project.repositoryId).lean() : null,
       getProjectDomains(req.project._id),
       resolveProjectQuota(req.project._id, req.project.ownerId),
@@ -173,8 +178,8 @@ export async function renderProjectSettings(req, res, extras = {}) {
       env.isStrategyEnabledFor(BuildStrategy.OCI_IMAGE_V1, req.project._id)
         ? listRegistryCredentials(req.project._id)
         : null,
-    ],
-  );
+      getResourceRequestPanel(req.project),
+    ]);
 
   res.render('pages/projects/settings', {
     title: `Settings – ${req.project.name}`,
@@ -186,6 +191,7 @@ export async function renderProjectSettings(req, res, extras = {}) {
     quota,
     deploymentsThisMonth,
     registryCredentials,
+    resourcePanel,
     hasDeployHook: Boolean(deployHookTokenHash),
     settingsState: buildProjectSettingsView({
       project: projectForView,
@@ -621,4 +627,37 @@ export const postUpdateNotificationPreference = asyncHandler(async (req, res) =>
 
   req.flash('success', 'Notification preference updated.');
   res.redirect(projectReturnTarget(req, `/projects/${project.slug}`));
+});
+
+// ─── Resource requests ─────────────────────────────────────────────────────────
+
+export const postCreateResourceRequest = asyncHandler(async (req, res) => {
+  const result = await createResourceRequest({
+    project: req.project,
+    actorId: req.session.user.id,
+    presetKey: req.body.presetKey,
+    reason: req.body.reason,
+    sourceIp: req.ip,
+    correlationId: req.correlationId,
+  });
+  req.flash(
+    result.success ? 'success' : 'error',
+    result.success ? 'Request sent. An administrator will review it.' : result.error,
+  );
+  res.redirect(`/projects/${req.project.slug}/settings#resources`);
+});
+
+export const postCancelResourceRequest = asyncHandler(async (req, res) => {
+  const result = await cancelResourceRequest({
+    project: req.project,
+    requestId: req.params.requestId,
+    actorId: req.session.user.id,
+    sourceIp: req.ip,
+    correlationId: req.correlationId,
+  });
+  req.flash(
+    result.success ? 'success' : 'error',
+    result.success ? 'Request cancelled.' : result.error,
+  );
+  res.redirect(`/projects/${req.project.slug}/settings#resources`);
 });

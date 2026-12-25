@@ -52,9 +52,9 @@ describe('contracts — enums', () => {
 });
 
 describe('contracts — JobType', () => {
-  it('has all 19 job types', () => {
+  it('has all 20 job types', () => {
     const types = Object.values(JobType);
-    assert.equal(types.length, 19);
+    assert.equal(types.length, 20);
   });
 
   it('rejects a lifecycle payload without an operation id', () => {

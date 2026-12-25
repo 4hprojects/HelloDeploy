@@ -140,6 +140,47 @@
             </dl>
           </div>
         </details>
+
+        <% if (locals.resourcePanel && !settingsState.readOnly) { %>
+        <div class="settings-field-row" id="resources">
+          <div>
+            <span class="form-label">More memory and CPU</span>
+            <p class="form-hint">An administrator reviews each request against server capacity. A running app gets the new size without a restart.</p>
+          </div>
+          <div>
+            <% if (resourcePanel.pending) { %>
+            <p>Waiting for review: <strong><%= resourcePanel.pending.memoryMb %> MB memory, <%= resourcePanel.pending.cpuCores %> CPU</strong>.</p>
+            <form method="POST" action="/projects/<%= project.slug %>/resources/requests/<%= resourcePanel.pending._id %>/cancel">
+              <%- include('../../partials/csrf-field') %>
+              <button type="submit" class="button button--ghost button--sm">Cancel request</button>
+            </form>
+            <% } else if (resourcePanel.presets.length === 0) { %>
+            <p class="form-hint">This project already has the largest size available.</p>
+            <% } else { %>
+            <% if (resourcePanel.lastDecided?.status === 'REJECTED') { %>
+            <p class="form-hint">Your last request was declined<% if (resourcePanel.lastDecided.adminNote) { %>: <%= resourcePanel.lastDecided.adminNote %><% } %></p>
+            <% } %>
+            <form method="POST" action="/projects/<%= project.slug %>/resources/requests">
+              <%- include('../../partials/csrf-field') %>
+              <fieldset class="form-group mb-2">
+                <legend class="form-label">Size</legend>
+                <% resourcePanel.presets.forEach((preset, index) => { %>
+                <label class="form-radio"><input type="radio" name="presetKey" value="<%= preset.key %>" <%= index === 0 ? 'checked' : '' %>>
+                  <%= preset.label %>: <%= preset.memoryMb %> MB memory, <%= preset.cpuCores %> CPU</label>
+                <% }) %>
+              </fieldset>
+              <div class="form-group">
+                <label class="form-label" for="resource-request-reason">What do you need it for?</label>
+                <textarea class="form-textarea" id="resource-request-reason" name="reason" rows="3"
+                  maxlength="<%= resourcePanel.reasonMaxLength %>" required></textarea>
+              </div>
+              <button type="submit" class="button button--primary button--sm"
+                data-pending-label="Sending...">Request</button>
+            </form>
+            <% } %>
+          </div>
+        </div>
+        <% } %>
       </div>
     </section>
 

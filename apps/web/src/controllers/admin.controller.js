@@ -64,6 +64,12 @@ import { PROVISIONAL_APPROVAL_DELAY_MS } from '../services/provisional-approval.
 import { validateSetQuota } from '../validators/admin.validator.js';
 import { getUxMetrics } from '../services/product-analytics.service.js';
 import { isSafeReturnPath } from '../utils/safe-redirect.js';
+import {
+  applyResourcesToRunningApps,
+  describeResourceApply,
+  findProjectsForQuotaScope,
+  hasRuntimeResourceChange,
+} from '../services/resource-request.service.js';
 
 // ─── Overview ──────────────────────────────────────────────────────────────────
 
@@ -366,7 +372,17 @@ export const postAdminSetQuota = asyncHandler(async (req, res) => {
   } else if (Object.keys(result.changes).length === 0) {
     req.flash('success', 'No limits changed.');
   } else {
-    req.flash('success', result.quota ? 'Quota updated.' : 'Override removed. Defaults apply.');
+    let message = result.quota ? 'Quota updated.' : 'Override removed. Defaults apply.';
+    if (hasRuntimeResourceChange(result.changes)) {
+      const applied = await applyResourcesToRunningApps({
+        projectIds: await findProjectsForQuotaScope(scopeType, scopeId),
+        admin: { id: req.session.user.id, platformRole: req.session.user.platformRole },
+        sourceIp: req.ip,
+        correlationId: req.correlationId,
+      });
+      message = `${message} ${describeResourceApply(applied)}`.trim();
+    }
+    req.flash('success', message);
   }
 
   res.redirect(`/admin/quotas/${scopeType}/${scopeId}`);

@@ -453,6 +453,47 @@ describe('lifecycle service', () => {
     });
   });
 
+  describe('resize request', () => {
+    const adminActor = () => ({ id: objectId().toString(), isPlatformAdmin: true });
+
+    function resize(project, deps) {
+      return requestLifecycleOperation(
+        { projectId: project._id, action: LifecycleAction.RESIZE, actor: adminActor() },
+        deps,
+      );
+    }
+
+    it('queues a RESIZE_APPLICATION job', async () => {
+      const { project } = await createLiveProject();
+      const { deps, jobs } = makeDeps();
+      await resize(project, deps);
+      assert.deepEqual(
+        jobs.map((job) => job.jobType),
+        [JobType.RESIZE_APPLICATION],
+      );
+    });
+
+    it('keeps the observed runtime state while resizing', async () => {
+      const { project } = await createLiveProject();
+      await Project.updateOne(
+        { _id: project._id },
+        { $set: { 'lifecycle.observedState': RuntimeState.RUNNING } },
+      );
+      await resize(project, makeDeps().deps);
+      const stored = await Project.findById(project._id).lean();
+      assert.equal(stored.lifecycle.observedState, RuntimeState.RUNNING);
+    });
+
+    it('refuses an owner who is not a platform admin', async () => {
+      const { project } = await createLiveProject();
+      const result = await requestLifecycleOperation(
+        { projectId: project._id, action: LifecycleAction.RESIZE, actor: ownerActor() },
+        makeDeps().deps,
+      );
+      assert.equal(result.code, LifecycleErrorCode.FORBIDDEN);
+    });
+  });
+
   describe('lifecycle view', () => {
     it('hides a skipped commit that is already the running release', async () => {
       const { project } = await createLiveProject();

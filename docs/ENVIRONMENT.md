@@ -152,7 +152,7 @@ Every `MULTIRUNTIME_*` pilot flag below is off by default, and none is set in pr
 
 ## Quota ceilings (web)
 
-Upper bounds an admin quota override may set, so a typo can't give one app more than the host has. Overrides are edited at `/admin/quotas/:scopeType/:scopeId`; projects without an override use `RUNTIME_MEMORY_MB` and `BUILD_TIMEOUT_MS` above.
+Upper bounds an admin quota override may set, so a typo can't give one app more than the host has. Overrides are edited at `/admin/quotas/:scopeType/:scopeId` or granted from an owner's request at `/admin/resource-requests`. A memory/CPU change resizes running apps in place when `LIFECYCLE_CONTROLS_ENABLED=true`, otherwise it applies on the next deployment; projects without an override use `RUNTIME_MEMORY_MB` and `BUILD_TIMEOUT_MS` above.
 
 | Variable                     | Required (prod) | Default | Purpose                                                                        |
 | ---------------------------- | --------------- | ------- | ------------------------------------------------------------------------------ |

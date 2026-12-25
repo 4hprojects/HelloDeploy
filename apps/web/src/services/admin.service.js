@@ -3,6 +3,7 @@ import {
   Project,
   ProjectMembership,
   ApprovalRequest,
+  ResourceRequest,
   EnvironmentSecret,
   Quota,
   Deployment,
@@ -23,6 +24,7 @@ import {
   UserStatus,
   ProjectStatus,
   ApprovalStatus,
+  ResourceRequestStatus,
   AuditOutcome,
   QuotaScope,
   JobType,
@@ -64,12 +66,14 @@ export function escapedSearchRegex(value) {
 
 /** Review queues that wait on an administrator; shown on the overview and as sidebar counts. */
 export async function getAdminPendingCounts() {
-  const [pendingApprovals, pendingDomainApprovals, failedTeardowns] = await Promise.all([
-    ApprovalRequest.countDocuments({ status: ApprovalStatus.PENDING }),
-    Domain.countDocuments({ status: DomainStatus.PENDING_ADMIN_APPROVAL }),
-    ProjectTeardown.countDocuments({ status: ProjectTeardownStatus.FAILED }),
-  ]);
-  return { pendingApprovals, pendingDomainApprovals, failedTeardowns };
+  const [pendingApprovals, pendingDomainApprovals, failedTeardowns, pendingResourceRequests] =
+    await Promise.all([
+      ApprovalRequest.countDocuments({ status: ApprovalStatus.PENDING }),
+      Domain.countDocuments({ status: DomainStatus.PENDING_ADMIN_APPROVAL }),
+      ProjectTeardown.countDocuments({ status: ProjectTeardownStatus.FAILED }),
+      ResourceRequest.countDocuments({ status: ResourceRequestStatus.PENDING }),
+    ]);
+  return { pendingApprovals, pendingDomainApprovals, failedTeardowns, pendingResourceRequests };
 }
 
 export async function getAdminOverview() {
@@ -77,7 +81,7 @@ export async function getAdminOverview() {
     totalUsers,
     activeUsers,
     totalProjects,
-    { pendingApprovals, pendingDomainApprovals },
+    { pendingApprovals, pendingDomainApprovals, pendingResourceRequests },
     recentActivity,
   ] = await Promise.all([
     User.countDocuments(),
@@ -96,6 +100,7 @@ export async function getAdminOverview() {
     totalProjects,
     pendingApprovals,
     pendingDomainApprovals,
+    pendingResourceRequests,
     recentActivity,
   };
 }

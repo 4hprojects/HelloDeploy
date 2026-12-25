@@ -168,6 +168,54 @@ export function buildEmailContent(kind, payload, { platformUrl } = {}) {
       }),
     };
   }
+  if (kind === 'resource-request-submitted') {
+    return {
+      subject: `Resource request: ${sanitizeEmailSubject(payload.projectName)}`,
+      ...renderEmail({
+        platformUrl,
+        preheader: `${payload.projectName} asks for ${payload.requestedSize}.`,
+        heading: 'A project asks for more resources',
+        greeting,
+        paragraphs: [
+          [{ strong: payload.projectName }, ' asks to grow to ', payload.requestedSize, '.'],
+        ],
+        details: [
+          ['Project', payload.projectName],
+          ['Current size', payload.currentSize],
+          ['Requested size', payload.requestedSize],
+        ],
+        action: { label: 'Open resource requests', url: payload.reviewUrl },
+      }),
+    };
+  }
+  if (kind === 'resource-request-decided') {
+    const isApproved = payload.decision === 'APPROVED';
+    return {
+      subject: `Resource request ${isApproved ? 'approved' : 'declined'}: ${sanitizeEmailSubject(payload.projectName)}`,
+      ...renderEmail({
+        platformUrl,
+        preheader: `Your request for ${payload.requestedSize} was ${isApproved ? 'approved' : 'declined'}.`,
+        heading: isApproved ? 'More resources approved' : 'Resource request declined',
+        greeting,
+        paragraphs: [
+          [
+            'Your request to grow ',
+            { strong: payload.projectName },
+            ` to ${payload.requestedSize} was ${isApproved ? 'approved' : 'declined'}.`,
+          ],
+          isApproved
+            ? 'A running app gets the new limits in place, without a restart. Otherwise they apply on the next deployment.'
+            : null,
+          payload.adminNote ? `Note from the administrator: ${payload.adminNote}` : null,
+        ].filter(Boolean),
+        details: [
+          ['Project', payload.projectName],
+          ['Requested size', payload.requestedSize],
+        ],
+        action: { label: 'Open project', url: payload.projectUrl },
+      }),
+    };
+  }
   if (kind === 'deployment-result') {
     return buildDeploymentResult(payload, { platformUrl, greeting });
   }
