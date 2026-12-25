@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Project, Repository, Deployment, EnvironmentSecret, User } from '@hellodeploy/database';
+import { Project, Repository, Deployment, User } from '@hellodeploy/database';
 import {
   DeploymentMode,
   DeploymentStatus,
@@ -9,7 +9,6 @@ import {
   ProjectStatus,
   UserStatus,
   RepositorySourceType,
-  PLATFORM_MANAGED_ENV_NAMES,
   BuildStrategy,
   RuntimeType,
   getBuildStrategyRuntime,
@@ -317,22 +316,6 @@ export async function createDeployment({
   const quotaRefusal = await checkDeploymentQuota(project);
   if (quotaRefusal) {
     return { success: false, ...quotaRefusal };
-  }
-
-  // Detections stored before PORT became platform-managed still list it.
-  const requiredNames = (project.detection?.requiredEnvironmentVariables ?? []).filter(
-    (name) => !PLATFORM_MANAGED_ENV_NAMES.includes(name),
-  );
-  if (requiredNames.length > 0) {
-    const configured = await EnvironmentSecret.find({ projectId }).distinct('name');
-    const configuredNames = new Set(configured);
-    const missing = requiredNames.filter((name) => !configuredNames.has(name));
-    if (missing.length > 0) {
-      return {
-        success: false,
-        error: `Set required environment variables before deploying: ${missing.join(', ')}.`,
-      };
-    }
   }
 
   const repo = await Repository.findById(project.repositoryId).lean();

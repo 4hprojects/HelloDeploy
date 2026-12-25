@@ -169,12 +169,21 @@ export function assessInitialApprovalReadiness({
   );
   if (requiredNames.length > 0) {
     const missingNames = requiredNames.filter((name) => !configuredNames.has(name));
-    add(
-      'required_environment',
-      'Required environment variables',
-      missingNames.length === 0,
-      `All ${requiredNames.length} detected variable names are set.`,
-      `Set the missing variables: ${missingNames.join(', ')}.`,
+    // Sample files list optional tunables too, so missing names warn instead of blocking.
+    findings.push(
+      missingNames.length === 0
+        ? finding(
+            'required_environment',
+            'Environment variables from the sample file',
+            'PASS',
+            `All ${requiredNames.length} detected variable names are set.`,
+          )
+        : finding(
+            'required_environment',
+            'Environment variables from the sample file',
+            'WARNING',
+            `Not set yet: ${missingNames.join(', ')}. Set the ones your app needs.`,
+          ),
     );
   }
 

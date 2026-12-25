@@ -21,13 +21,13 @@
   </div>
   <div class="card__body">
     <p class="text-sm text-muted mb-4">
-      Names came from an environment sample file. Sample values were not stored. Set every missing name before deploying.
+      Names came from an environment sample file. Sample values were not stored. Missing names do not block deploys. Set the ones your app needs.
     </p>
     <ul class="readiness-list" role="list">
       <% detectedRequiredNames.forEach(name => { const isSet = storedSecretNames.has(name); %>
       <li class="readiness-list__item">
         <code class="code-inline"><%= name %></code>
-        <span class="status-badge status-badge--<%= isSet ? 'success' : 'warning' %>"><%= isSet ? 'Set' : 'Missing' %></span>
+        <span class="status-badge status-badge--<%= isSet ? 'success' : 'warning' %>"><%= isSet ? 'Set' : 'Not set' %></span>
       </li>
       <% }) %>
     </ul>

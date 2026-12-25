@@ -28,7 +28,20 @@ describe('readiness with a detection that still lists PORT', () => {
 
     assert.equal(
       readiness.findings.find((item) => item.code === 'required_environment')?.message,
-      'Set the missing variables: MONGODB_URI.',
+      'Not set yet: MONGODB_URI. Set the ones your app needs.',
+    );
+  });
+
+  it('warns about unset variables instead of blocking', () => {
+    const readiness = assessInitialApprovalReadiness({
+      project: { detection: { requiredEnvironmentVariables: ['MONGODB_URI'] } },
+      repository: null,
+      configuredEnvironmentVariables: [],
+    });
+
+    assert.equal(
+      readiness.findings.find((item) => item.code === 'required_environment')?.status,
+      'WARNING',
     );
   });
 });
