@@ -552,6 +552,13 @@
     content: none;
   }
 
+  /* Each element in a cell is its own grid item: without a column, a second line
+     (slug, email, reason) wraps back under the label instead of beside it. */
+  .table--responsive td:not([data-label='']) > * {
+    grid-column: 2;
+    justify-self: start;
+  }
+
   .table--responsive td:last-child {
     border-bottom: none;
   }
