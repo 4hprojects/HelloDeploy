@@ -552,6 +552,15 @@
     content: none;
   }
 
+  /* No label means no label column: as a grid, the cell's button stretched across
+     the empty label track and centred its text. Lay the controls out from the edge. */
+  .table--responsive td[data-label=''] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
   /* Each element in a cell is its own grid item: without a column, a second line
      (slug, email, reason) wraps back under the label instead of beside it. */
   .table--responsive td:not([data-label='']) > * {
