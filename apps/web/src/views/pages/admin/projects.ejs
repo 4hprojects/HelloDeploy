@@ -9,18 +9,18 @@
 </div>
 
 <% if (lcOn) { %>
-<dl class="admin-lifecycle-counts mb-6" aria-label="Application lifecycle counts">
+<dl class="admin-lifecycle-counts mb-4" aria-label="Application lifecycle counts">
   <div><dt>Live (not paused)</dt><dd><%= showCount(lifecycleCounts.running) %></dd></div>
   <div><dt><a href="/admin/projects?lifecycle=PAUSED">Paused</a></dt><dd><%= showCount(lifecycleCounts.paused) %></dd></div>
   <div><dt>Suspended</dt><dd><%= showCount(lifecycleCounts.suspended) %></dd></div>
   <div><dt>Not deployed</dt><dd><%= showCount(lifecycleCounts.notDeployed) %></dd></div>
   <div><dt><a href="/admin/projects?lifecycle=FROZEN">Deployments frozen</a></dt><dd><%= showCount(lifecycleCounts.frozen) %></dd></div>
   <div><dt>Operations in progress</dt><dd><%= showCount(lifecycleCounts.pendingOperations) %></dd></div>
-  <div><dt>Failed operations (24 h)</dt><dd><%= showCount(lifecycleCounts.failedOperations) %></dd></div>
+  <div><dt>Failed operations (24&nbsp;h)</dt><dd><%= showCount(lifecycleCounts.failedOperations) %></dd></div>
 </dl>
 <% } %>
 
-<form method="GET" action="/admin/projects" class="filter-bar list-filters list-filters--one-select mb-6" role="search" aria-label="Filter projects">
+<form method="GET" action="/admin/projects" class="filter-bar list-filters list-filters--compact<%= lcOn ? '' : ' list-filters--one-select' %> mb-4" role="search" aria-label="Filter projects">
   <div class="list-filters__grid">
     <div class="form-group list-filters__search">
       <label class="form-label" for="admin-project-search">Search</label>
@@ -65,12 +65,13 @@
 </div>
 <% } else { %>
 <% if (lcOn) { %>
-<form method="POST" action="/admin/projects/lifecycle/bulk" id="bulk-lifecycle" class="card mb-6"
+<form method="POST" action="/admin/projects/lifecycle/bulk" id="bulk-lifecycle" class="card mb-4"
       data-confirm="Run this action on every selected project? Each project is checked on its own and you will see a result for each."
       data-confirm-title="Bulk application action" data-confirm-accept-label="Run bulk action" data-confirm-variant="warning">
   <div class="card__body admin-bulk-lifecycle">
     <%- include('../../partials/csrf-field') %>
-    <p class="text-sm text-muted">Select up to <%= bulkLimit %> projects in the table, then choose an action. Archived and suspended projects are refused and reported.</p>
+    <p class="text-xs text-muted">Select up to <%= bulkLimit %> projects in the table, then choose an action. Archived and suspended projects are refused and reported.</p>
+    <div class="admin-bulk-lifecycle__fields">
     <div class="form-group">
       <label class="form-label" for="bulk-action">Action</label>
       <select class="form-select" id="bulk-action" name="action" required>
@@ -82,13 +83,16 @@
       <label class="form-label" for="bulk-reason">Reason (owners see it)</label>
       <input class="form-input" id="bulk-reason" name="reason" maxlength="300" required autocomplete="off">
     </div>
-    <label class="form-radio"><input type="checkbox" name="confirm" value="yes" required> I understand paused apps show visitors an unavailable page.</label>
-    <button type="submit" class="button button--warning">Run on selected</button>
+    </div>
+    <div class="admin-bulk-lifecycle__submit">
+      <label class="form-radio"><input type="checkbox" name="confirm" value="yes" required> I understand paused apps show visitors an unavailable page.</label>
+      <button type="submit" class="button button--warning">Run on selected</button>
+    </div>
   </div>
 </form>
 <% } %>
-<div class="table-wrapper table-responsive">
-  <table class="table table--responsive">
+<div class="table-wrapper table-responsive admin-projects-table-wrapper">
+  <table class="table table--responsive admin-projects-table">
     <thead>
       <tr>
         <% if (lcOn) { %><th scope="col"><span class="sr-only">Select</span></th><% } %>
@@ -135,6 +139,7 @@
         <% } %>
         <td class="text-sm text-muted" data-label="Created"><%= new Date(p.createdAt).toLocaleDateString('en-GB') %></td>
         <td class="text-right" data-label="Actions">
+          <div class="admin-row-actions">
           <a href="/admin/quotas/PROJECT/<%= p._id %>" class="button button--ghost button--sm">Manage Quota</a>
           <% if (lcOn && p.status === 'ACTIVE' && (p.runtimeState === 'RUNNING' || p.runtimeState === 'UNHEALTHY')) { %>
           <form method="POST" action="/admin/projects/<%= p._id %>/lifecycle/pause" class="d-inline"
@@ -177,6 +182,7 @@
             <button type="submit" class="button button--ghost button--sm">Suspend</button>
           </form>
           <% } %>
+          </div>
         </td>
       </tr>
       <% }) %>

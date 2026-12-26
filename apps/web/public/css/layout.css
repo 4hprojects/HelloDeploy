@@ -187,6 +187,9 @@
   background: none;
   border: none;
   font: inherit;
+  /* Restore what `font: inherit` resets, so Sign Out matches the links above it. */
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
   cursor: pointer;
 }
 

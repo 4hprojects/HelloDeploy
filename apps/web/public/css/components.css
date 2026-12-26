@@ -1347,24 +1347,197 @@ a.setup-guide__step-link:hover .setup-guide__label {
 .admin-lifecycle-counts {
   display: grid;
   gap: var(--space-3);
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
   margin: 0;
 }
 
 .admin-lifecycle-counts div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+  background: var(--color-bg);
   padding: var(--space-3);
 }
 
+.admin-lifecycle-counts dt {
+  font-size: var(--text-xs);
+  font-weight: var(--font-medium);
+  color: var(--color-text-muted);
+  line-height: 1.3;
+}
+
+.admin-lifecycle-counts dt a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+.admin-lifecycle-counts dt a:hover {
+  color: var(--color-link-hover);
+  text-decoration: underline;
+}
+
 .admin-lifecycle-counts dd {
-  margin: var(--space-1) 0 0;
-  font-weight: 600;
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--font-semibold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .admin-bulk-lifecycle {
+  container-type: inline-size;
   display: grid;
   gap: var(--space-3);
+}
+
+.card__body.admin-bulk-lifecycle {
+  padding: var(--space-4);
+}
+
+.admin-bulk-lifecycle .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.admin-bulk-lifecycle__submit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.admin-bulk-lifecycle p {
+  margin: 0;
+}
+
+.admin-bulk-lifecycle__fields {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+@container (max-width: 32rem) {
+  .admin-bulk-lifecycle__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.admin-bulk-lifecycle .form-group {
+  margin: 0;
+}
+
+.admin-bulk-lifecycle .form-radio {
+  align-items: center;
+  min-height: 0;
+  font-size: var(--text-sm);
+}
+
+.admin-bulk-lifecycle .form-radio input {
+  margin-top: 0;
+}
+
+.admin-bulk-lifecycle .button {
+  width: auto;
+}
+
+/* Seven columns beside the sidebar: tighter cells keep the row actions in view
+   at laptop widths instead of behind a horizontal scroll. */
+.admin-projects-table th,
+.admin-projects-table td {
+  padding-inline: var(--space-3);
+}
+
+/* Stacked so the column stays one button wide and the owner email keeps its room. */
+.admin-row-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.admin-row-actions .button {
+  white-space: nowrap;
+}
+
+/* The shared card layout keys off the viewport, but beside the sidebar this table runs
+   out of room well before 48rem of viewport, so it switches by its own width. */
+.admin-projects-table-wrapper {
+  container-type: inline-size;
+}
+
+@container (max-width: 46rem) {
+  .admin-projects-table {
+    border-collapse: separate;
+    border-spacing: 0 var(--space-3);
+  }
+
+  .admin-projects-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .admin-projects-table tbody,
+  .admin-projects-table tr {
+    display: block;
+  }
+
+  .admin-projects-table tbody {
+    padding: var(--space-2);
+  }
+
+  .admin-projects-table tr {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .admin-projects-table td {
+    display: grid;
+    grid-template-columns: minmax(7rem, 30%) minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: start;
+    padding: var(--space-3);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-projects-table td::before {
+    content: attr(data-label);
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-medium);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  /* Every line of a cell goes beside the label, not back under it. */
+  .admin-projects-table td > * {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .admin-projects-table td:last-child {
+    border-bottom: none;
+  }
+
+  .admin-projects-table tr:hover td {
+    background: transparent;
+  }
+
+  .admin-projects-table .admin-row-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
 }
 
 .lifecycle-schedule-form {
@@ -3463,6 +3636,16 @@ a.setup-guide__step-link:hover .setup-guide__label {
   .list-filters__dates .form-group {
     max-width: none;
   }
+}
+/* Compact: one tight band above a table, for pages with several panels to scan. */
+.filter-bar.list-filters--compact {
+  padding: var(--space-3) var(--space-4);
+}
+.list-filters--compact .form-label,
+.admin-bulk-lifecycle .form-label {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 .list-filters .form-group {
   display: flex;
