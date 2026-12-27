@@ -552,6 +552,19 @@
     content: none;
   }
 
+  /* A ghost button shows no edge, so the eye lines its text up with the labels, not its
+     box: pull it left by the small-button inset (padding + border). Outlined buttons
+     keep their box on the edge. Rows of buttons get a gap wider than the pull, so a
+     pulled box never overlaps the button before it. */
+  .table--responsive td .button--ghost {
+    margin-inline-start: calc(-1 * (var(--space-3) + 1px));
+  }
+
+  .table--responsive td .button-group,
+  .table--responsive td[data-label=''] {
+    column-gap: var(--space-4);
+  }
+
   /* No label means no label column: as a grid, the cell's button stretched across
      the empty label track and centred its text. Lay the controls out from the edge. */
   .table--responsive td[data-label=''] {
@@ -1553,6 +1566,11 @@ a.setup-guide__step-link:hover .setup-guide__label {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
+    column-gap: var(--space-4);
+  }
+
+  .admin-projects-table .admin-row-actions .button--ghost {
+    margin-inline-start: calc(-1 * (var(--space-3) + 1px));
   }
 }
 
